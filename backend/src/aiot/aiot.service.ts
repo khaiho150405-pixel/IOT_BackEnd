@@ -7,13 +7,29 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { spawn, ChildProcess } from 'node:child_process';
 import { join, resolve } from 'node:path';
+import { WorldInfo } from './world';
+import { TimerStore } from './timers';
+import { isBriefingRequest, LedStyle, ledStyleReply, parseLedStyle, parseSchedule, ScheduleCommand, spokenDuration, stripWakeWord } from './skills';
 
 export const Decision = z.object({
   transcript: z.string().max(400), language: z.string().max(40),
-  intent: z.enum(['chat', 'environment', 'led_on', 'led_off', 'music_play', 'music_stop', 'ignore']),
+  // 'time', 'weather', 'led_style', 'schedule' and 'briefing' are only produced by code, never by a model.
+  intent: z.enum(['chat', 'environment', 'led_on', 'led_off', 'music_play', 'music_stop', 'ignore', 'time', 'weather',
+    'led_style', 'schedule', 'briefing']),
   reply: z.string().max(400), trackId: z.string().max(64),
+  // What the gateway must do on the device besides speaking (code skills only).
+  action: z.object({
+    led: z.custom<LedStyle>(value => typeof value === 'object' && value !== null).optional(),
+    pomodoro: z.enum(['start', 'stop']).optional(),
+  }).strict().optional(),
 }).strict();
 export type DecisionValue = z.infer<typeof Decision>;
+// What an AI model is allowed to answer: everything except the code-only intents.
+const ModelDecision = Decision.omit({ action: true }).extend({
+  intent: z.enum(['chat', 'environment', 'led_on', 'led_off', 'music_play', 'music_stop', 'ignore']),
+}).strict();
+/** Per-turn context from the gateway. */
+export type TurnOptions = { deviceId?: string; wakeRequired?: boolean };
 export type Sensor = { temperature: number; humidity: number; receivedAt: number };
 
 const responseSchema = {
@@ -38,6 +54,8 @@ export class AiotService implements OnModuleInit, OnModuleDestroy {
   private cachedBytes = 0;
   private voiceBridge?: ChildProcess;
   private ownsVoiceBridge = false;
+  readonly world = new WorldInfo();
+  readonly timers = new TimerStore();
   // Warm short demo confirmations; sensor values are always read from the device.
   async onModuleInit() {
     if (this.localProvider()) {
@@ -52,10 +70,25 @@ export class AiotService implements OnModuleInit, OnModuleDestroy {
         console.warn(`Local LLM warm-up skipped: ${(err as Error).message}. Ollama might be offline or still starting.`);
       }
     }
-    if (process.env.DEMO_FAST_CONFIRMATIONS !== 'true') return;
-    for (const text of this.staticSpeech) {
-      void this.speak(text, AbortSignal.timeout(30000)).then(() => console.log(`Prepared short voice: ${text}`))
-        .catch(() => console.warn('Speech warm-up unavailable; will retry on request'));
+    // The "nghe chưa rõ"/"chậm phản hồi" recovery phrases must play instantly, so they
+    // are always prepared, not only in demo mode.
+    void this.warmStaticSpeech();
+    await this.timers.load();
+  }
+  // Sequential (no request burst on a flaky Edge endpoint) with retries; fallback
+  // voices are never cached, so a phrase counts as ready only with real Edge audio.
+  private async warmStaticSpeech() {
+    for (let round = 0; round < 6; round++) {
+      let missing = 0;
+      for (const text of this.staticSpeech) {
+        try {
+          const pcm = await this.speak(text, AbortSignal.timeout(20000));
+          if (this.fallbackSpeech.has(pcm)) missing++;
+        } catch { missing++; }
+      }
+      if (!missing) { console.log('Static voice cache ready'); return; }
+      console.warn(`Static voice cache: ${missing} phrase(s) not ready, retrying`);
+      await new Promise(done => setTimeout(done, 20000 * (round + 1)).unref());
     }
   }
   private localProvider() { return (process.env.AI_PROVIDER || 'ollama').toLowerCase() !== 'gemini'; }
@@ -177,7 +210,7 @@ PHÂN LOẠI "intent":
 QUY TẮC:
 1. Chỉ chọn led_on/led_off/music_play/music_stop khi người dùng thật sự RA LỆNH làm việc đó. Phân vân thì chọn "chat" và hỏi lại ngắn gọn.
 2. Nếu câu bị nhận dạng sai nhẹ nhưng ý rõ (ví dụ "tắt đèn đi" thành "tắt đèn đi ạ", "bật đen lên"), vẫn hiểu đúng ý.
-3. "reply": tiếng Việt, xưng "em", gọi người dùng là "đại ca", tự nhiên, thường dưới 25 từ (bài thơ, câu chuyện, giải thích được tới 50 từ). Không bịa số đo, không nói đã làm việc gì nếu không phải lệnh.
+3. "reply": tiếng Việt, xưng "em", gọi người dùng là "đại ca", tự nhiên, thường dưới 25 từ (bài thơ, câu chuyện, giải thích được tới 50 từ). Không bịa số đo, không nói đã làm việc gì nếu không phải lệnh. Giờ và ngày lấy đúng theo THỜI GIAN HIỆN TẠI. Không bịa thời tiết ngoài trời.
 4. "trackId": id bài hát trong danh sách khi intent là music_play, ngược lại để "".
 5. Hỏi đèn đang bật hay tắt là "chat": trả lời theo trạng thái đèn trong TRẠNG THÁI PHÒNG.
 6. TRÒ CHUYỆN ("chat"): nói chuyện như một người bạn thân thiện, dựa vào các lượt trước để giữ mạch câu chuyện. LÀM NGAY điều người dùng yêu cầu, KHÔNG hỏi lại để làm rõ: bảo làm thơ thì đọc luôn một bài thơ, kể chuyện thì kể luôn, hỏi kiến thức thì trả lời luôn; yêu cầu chung chung thì tự chọn một chủ đề phù hợp. Không kết thúc bằng câu hỏi kiểu "đại ca muốn ... gì ạ?". Không nhắc tới đèn, nhiệt độ hay chức năng của mình nếu người dùng không hỏi.
@@ -203,7 +236,8 @@ VÍ DỤ:
     const climate = sensor ?
       `nhiệt độ ${sensor.temperature.toFixed(1)} độ C, độ ẩm ${sensor.humidity.toFixed(0)}%` : 'chưa có số đo cảm biến';
     const trackList = tracks.length ? tracks.slice(0, 30).map(t => `${t.id}: ${t.title}`).join('; ') : 'trống (chưa có bài nào)';
-    return `TRẠNG THÁI PHÒNG: đèn ${lamp}; ${climate}; thư viện nhạc: ${trackList}.\nNGƯỜI DÙNG NÓI: "${input.trim().slice(0, 400)}"`;
+    // The clock goes in the per-turn message (not the system prompt) so Ollama's prompt cache still hits.
+    return `THỜI GIAN HIỆN TẠI: ${this.world.clockContext()}.\nTRẠNG THÁI PHÒNG: đèn ${lamp}; ${climate}; thư viện nhạc: ${trackList}.\nNGƯỜI DÙNG NÓI: "${input.trim().slice(0, 400)}"`;
   }
 
   private systemPrompt(): string {
@@ -227,13 +261,14 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
     return { temperature: 0.2, maxOutputTokens: 768,
       ...(process.env.GEMINI_MODEL === 'gemini-2.5-flash' ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
       ...(legacy ? { responseMimeType: 'application/json', responseSchema } : {
-        responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema: z.toJSONSchema(Decision) } },
+        // Models may not claim the code-only 'time'/'weather' intents (they would invent the data).
+        responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema: z.toJSONSchema(ModelDecision) } },
       }) };
   }
   private parseDecision(output: any, tracks: { id: string; title: string }[]): DecisionValue {
     const text = output.candidates?.[0]?.content?.parts?.filter((p: any) => p.text && !p.thought).map((p: any) => p.text).join('');
     if (!text) throw new Error('Gemini returned no decision');
-    const decision = Decision.parse(JSON.parse(text));
+    const decision: DecisionValue = ModelDecision.parse(JSON.parse(text));
     if (decision.intent !== 'ignore' && (!decision.transcript.trim() || !decision.reply.trim())) throw new Error('Empty Gemini reply');
     if (decision.intent === 'music_play' && !tracks.some(track => track.id === decision.trackId)) throw new Error('Unknown track selected');
     return decision;
@@ -521,12 +556,113 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
       result.confidence : undefined;
     return { text: result.text.trim().slice(0, 400), confidence, language: typeof result.language === 'string' ? result.language : undefined };
   }
+  /**
+   * Code skills answered before any model, for every AI provider: timers/alarms/
+   * Pomodoro, LED styling, the morning briefing, clock and weather.
+   */
+  private async skillAnswer(input: string, tracks: { id: string; title: string }[], signal: AbortSignal,
+    sensor: Sensor | undefined, options: TurnOptions = {}): Promise<DecisionValue | undefined> {
+    const decide = (intent: DecisionValue['intent'], reply: string, action?: DecisionValue['action']): DecisionValue => {
+      console.log(`[Skill] intent=${intent} for "${input.trim().slice(0, 80)}"`);
+      return { transcript: input.trim().slice(0, 400), language: 'vi', intent, reply: reply.slice(0, 400), trackId: '',
+        ...(action ? { action } : {}) };
+    };
+    const schedule = parseSchedule(input, this.world);
+    if (schedule) { const [reply, action] = this.runSchedule(schedule, options.deviceId); return decide('schedule', reply, action); }
+    const led = parseLedStyle(input, tracks.map(track => track.title));
+    if (led) return decide('led_style', ledStyleReply(led), { led });
+    if (isBriefingRequest(input)) return decide('briefing', await this.briefing(sensor, options.deviceId, signal));
+    const world = this.world.timeReply(input) ??
+      await this.world.weatherReply(input, signal, tracks.map(track => track.title));
+    return world ? decide(world.intent, world.reply) : undefined;
+  }
+
+  /** "6 giờ sáng", "3 giờ 15 phút chiều ngày mai", "7 giờ sáng ngày 21 tháng 11". */
+  private spokenAt(ms: number): string {
+    const p = this.world.parts(new Date(ms)), today = this.world.parts();
+    const tomorrow = this.world.parts(new Date(this.world.localInstant(today.year, today.month, today.day + 1, 12, 0).getTime()));
+    const day = p.day === today.day && p.month === today.month ? '' :
+      p.day === tomorrow.day && p.month === tomorrow.month ? ' ngày mai' : ` ngày ${p.day} tháng ${p.month}`;
+    return `${this.world.spokenTime(p.hour, p.minute).replace('đúng ', '')}${day}`;
+  }
+
+  /** Executes a timer/alarm/Pomodoro command; returns the reply and any device action. */
+  private runSchedule(command: ScheduleCommand, deviceId?: string): [string, DecisionValue['action']?] {
+    if (!deviceId) return ['Dạ em chưa thấy thiết bị nào đang kết nối để hẹn giờ, đại ca.'];
+    try {
+      if (command.op === 'timer') {
+        const entry = this.timers.add({ deviceId, kind: 'timer', label: command.label, dueAt: Date.now() + command.ms, durationMs: command.ms });
+        const about = command.label ? `, em sẽ nhắc đại ca ${command.label}` : '';
+        return [`Dạ, em đã hẹn giờ ${spokenDuration(command.ms)}, xong lúc ${this.spokenAt(entry.dueAt)}${about}.`];
+      }
+      if (command.op === 'alarm') {
+        this.timers.add({ deviceId, kind: 'alarm', label: command.label, dueAt: command.at.getTime() });
+        const about = command.label ? ` để nhắc đại ca ${command.label}` : '';
+        return [`Dạ, em đã đặt ${command.label ? 'lời nhắc' : 'báo thức'} lúc ${this.spokenAt(command.at.getTime())}${about}.`];
+      }
+      if (command.op === 'pomodoro') {
+        this.timers.cancel(deviceId, 'pomodoro');
+        this.timers.add({ deviceId, kind: 'pomodoro', label: '', dueAt: Date.now() + command.focusMin * 60_000,
+          durationMs: command.focusMin * 60_000,
+          pomodoro: { phase: 'focus', cycle: 1, cycles: command.cycles, focusMin: command.focusMin, breakMin: command.breakMin } });
+        return [`Dạ, bắt đầu Pomodoro ${command.cycles} lượt: tập trung ${command.focusMin} phút, nghỉ ${command.breakMin} phút. ` +
+          'Đèn đỏ là tập trung, đèn xanh là nghỉ. Cố lên đại ca!',
+          { pomodoro: 'start', led: { color: [255, 0, 0], colorName: 'đỏ', effect: 'solid', mode: 'manual' } }];
+      }
+      if (command.op === 'cancel') {
+        const removed = this.timers.cancel(deviceId, command.kind);
+        const names = { timer: 'hẹn giờ', alarm: 'báo thức', pomodoro: 'Pomodoro', all: 'hẹn giờ hay báo thức' };
+        if (!removed.length) return [`Dạ, hiện không có ${names[command.kind]} nào để hủy ạ.`];
+        const stopPomodoro = removed.some(entry => entry.kind === 'pomodoro');
+        const reply = command.kind === 'pomodoro' ? 'Dạ, em đã dừng Pomodoro, đèn trở lại như cũ.' :
+          `Dạ, em đã hủy ${removed.length} ${command.kind === 'all' ? 'mục hẹn giờ và báo thức' : names[command.kind]}.`;
+        return stopPomodoro ? [reply, { pomodoro: 'stop' }] : [reply];
+      }
+      const entries = this.timers.list(deviceId);
+      if (!entries.length) return ['Dạ, hiện không có hẹn giờ hay báo thức nào ạ.'];
+      const lines = entries.slice(0, 3).map(entry => {
+        if (entry.kind === 'alarm') return `${entry.label ? `nhắc ${entry.label}` : 'báo thức'} lúc ${this.spokenAt(entry.dueAt)}`;
+        const left = spokenDuration(entry.dueAt - Date.now());
+        if (entry.kind === 'pomodoro') return `${entry.pomodoro?.phase === 'break' ? 'giờ nghỉ' : `lượt tập trung thứ ${entry.pomodoro?.cycle}`} còn ${left}`;
+        return `hẹn giờ${entry.label ? ` ${entry.label}` : ''} còn ${left}`;
+      });
+      return [`Dạ, ${lines.join('; ')}.`];
+    } catch (error) {
+      if ((error as Error).message === 'TOO_MANY_TIMERS') return ['Dạ, đại ca đã đặt nhiều hẹn giờ quá rồi, hủy bớt giúp em nhé.'];
+      throw error;
+    }
+  }
+
+  /** "Chào buổi sáng": greeting, clock, weather, room and today's alarms, at most 400 characters. */
+  async briefing(sensor: Sensor | undefined, deviceId: string | undefined, signal: AbortSignal): Promise<string> {
+    const p = this.world.parts();
+    const greeting = p.hour >= 4 && p.hour < 11 ? 'Chào buổi sáng đại ca!' : p.hour >= 11 && p.hour < 13 ? 'Chào buổi trưa đại ca!' :
+      p.hour >= 13 && p.hour < 18 ? 'Chào buổi chiều đại ca!' : 'Chào buổi tối đại ca!';
+    const weekday = ['Chủ nhật', 'thứ Hai', 'thứ Ba', 'thứ Tư', 'thứ Năm', 'thứ Sáu', 'thứ Bảy'][p.weekday];
+    const parts = [greeting, `Bây giờ là ${this.world.spokenTime(p.hour, p.minute)}, ${weekday} ngày ${p.day} tháng ${p.month}.`];
+    const weather = await this.world.briefWeather(signal);
+    if (weather) parts.push(weather);
+    const fresh = sensor && Date.now() - sensor.receivedAt < 8000 ? sensor : undefined;
+    if (fresh) parts.push(`Trong phòng đang ${fresh.temperature.toFixed(1).replace('.', ',')} độ, độ ẩm ${Math.round(fresh.humidity)} phần trăm.`);
+    if (deviceId) {
+      const endOfDay = this.world.localInstant(p.year, p.month, p.day, 23, 59).getTime();
+      const today = this.timers.list(deviceId).filter(e => e.kind === 'alarm' && e.dueAt <= endOfDay);
+      if (today.length) parts.push(`Hôm nay đại ca có ${today[0].label ? `lời nhắc ${today[0].label}` : 'báo thức'} lúc ${this.spokenAt(today[0].dueAt)}.`);
+    }
+    parts.push('Chúc đại ca một ngày thật tốt!');
+    let text = '';
+    for (const part of parts) if (`${text} ${part}`.trim().length <= 400) text = `${text} ${part}`.trim();
+    return text;
+  }
   private async analyzeLocalText(input: string, sensor: Sensor | undefined, history: ChatLog[],
-    tracks: { id: string; title: string }[], signal: AbortSignal, ledEnabled?: boolean): Promise<DecisionValue> {
+    tracks: { id: string; title: string }[], signal: AbortSignal, ledEnabled?: boolean, options: TurnOptions = {}): Promise<DecisionValue> {
     // Spoken arithmetic is answered exactly: qwen2.5:3b got "ba cộng bốn" = 12
     // and "mười trừ ba" = 6 on real (misheard) microphone transcripts.
     const math = this.spokenArithmetic(input);
     if (math) return math;
+    // Timers, LED styles, briefing, time/date and weather are handled in code with real data.
+    const skill = await this.skillAnswer(input, tracks, signal, sensor, options);
+    if (skill) return skill;
     // Every utterance is understood by Qwen; code then validates what it decided
     // (real sensor numbers, real tracks, an actual command in the words) so a
     // model or speech-recognition mistake cannot switch devices on its own.
@@ -612,42 +748,66 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
     return response.json();
   }
   async analyze(pcm: Buffer, sensor: Sensor | undefined, history: ChatLog[],
-    tracks: { id: string; title: string }[], signal: AbortSignal, ledEnabled?: boolean): Promise<DecisionValue> {
+    tracks: { id: string; title: string }[], signal: AbortSignal, ledEnabled?: boolean, options: TurnOptions = {}): Promise<DecisionValue> {
     if (this.localProvider()) {
-      const { text: transcript, confidence, language } = await this.transcribe(pcm, signal);
+      const heard = await this.transcribe(pcm, signal);
+      const { confidence, language } = heard;
+      let transcript = heard.text;
       if (!transcript) return { transcript: '', language: 'vi', intent: 'ignore', reply: '', trackId: '' };
+      // Wake word ("này em ..."): speech that does not address the assistant is ignored
+      // silently, so room conversations no longer get answers or "nói lại".
+      if (options.wakeRequired) {
+        const wake = stripWakeWord(transcript);
+        if (!wake.woken) {
+          console.log(`[Wake] ignored (no wake word): "${transcript.slice(0, 80)}"`);
+          return { transcript, language: 'vi', intent: 'ignore', reply: '', trackId: '' };
+        }
+        if (!wake.rest) return { transcript, language: 'vi', intent: 'chat', reply: 'Dạ, em nghe đây đại ca.', trackId: '' };
+        transcript = wake.rest;
+      }
       // Badly recognised speech is asked again instead of guessed (no device action,
       // no off-topic answer). Real INMP441 recordings: correct sentences 0.86-1.0,
       // a correct one with an English loanword 0.67, garbage 0.72-0.74 (Qwen asks those again).
-      const minConfidence = Number(process.env.ASR_MIN_CONFIDENCE ?? 0.6);
+      // Multilingual Whisper small scores correct short Vietnamese around 0.53-0.75
+      // (live "Alo" = 0.56), so 0.6 is only the PhoWhisper default.
+      const phoWhisper = /phowhisper/i.test(process.env.LOCAL_WHISPER_MODEL || '');
+      const minConfidence = Number(process.env.ASR_MIN_CONFIDENCE ?? (phoWhisper ? 0.6 : 0.45));
       // Only for PhoWhisper (Vietnamese): the English model scores a correct "Hello" at 0.41.
       if (language !== 'en' && confidence !== undefined && Number.isFinite(minConfidence) && confidence < minConfidence) {
         console.log(`Low ASR confidence ${confidence.toFixed(2)} < ${minConfidence}: asking to repeat "${transcript.slice(0, 80)}"`);
         return { transcript, language: 'vi', intent: 'chat', reply: 'Dạ em nghe chưa rõ, đại ca nói lại giúp em nhé.', trackId: '' };
       }
-      return this.analyzeLocalText(transcript, sensor, history, tracks, signal, ledEnabled);
+      return this.analyzeLocalText(transcript, sensor, history, tracks, signal, ledEnabled, options);
     }
     const fresh = sensor && Date.now() - sensor.receivedAt < 8000 ? sensor : null;
     const legacy = process.env.GEMINI_API_STYLE === 'legacy';
     const output = await this.call(process.env.GEMINI_MODEL || 'gemini-3.8-flash', {
       systemInstruction: { parts: [{ text: this.systemPrompt() }] },
       contents: [{ role: 'user', parts: [
-        { text: JSON.stringify({ sensor: fresh, availableTracks: tracks,
+        { text: JSON.stringify({ currentTime: this.world.clockContext(), sensor: fresh, availableTracks: tracks,
           recentConversation: history.map(h => ({ user: h.transcript, assistant: h.reply })) }) },
         { inlineData: { mimeType: 'audio/wav', data: wavFromPcm(pcm).toString('base64') } },
       ] }],
       generationConfig: this.generationConfig(legacy),
     }, signal);
-    return this.parseDecision(output, tracks);
+    const decision = this.parseDecision(output, tracks);
+    if (options.wakeRequired && decision.intent !== 'ignore') {
+      const wake = stripWakeWord(decision.transcript);
+      if (!wake.woken) return { ...decision, intent: 'ignore', reply: '' };
+    }
+    return decision;
   }
   async analyzeText(input: string, sensor: Sensor | undefined, history: ChatLog[],
-    tracks: { id: string; title: string }[], signal: AbortSignal, ledEnabled?: boolean): Promise<DecisionValue> {
-    if (this.localProvider()) return this.analyzeLocalText(input, sensor, history, tracks, signal, ledEnabled);
+    tracks: { id: string; title: string }[], signal: AbortSignal, ledEnabled?: boolean, options: TurnOptions = {}): Promise<DecisionValue> {
+    if (this.localProvider()) return this.analyzeLocalText(input, sensor, history, tracks, signal, ledEnabled, options);
+    const skill = await this.skillAnswer(input, tracks, signal, sensor, options);
+    if (skill) return skill;
     const fresh = sensor && Date.now() - sensor.receivedAt < 8000 ? sensor : null;
     const legacy = process.env.GEMINI_API_STYLE === 'legacy';
     const output = await this.call(process.env.GEMINI_MODEL || 'gemini-3.8-flash', {
       systemInstruction: { parts: [{ text: this.systemPrompt() }] },
       contents: [{ role: 'user', parts: [{ text: JSON.stringify({
+        currentTime: this.world.clockContext(),
         sensor: fresh,
         availableTracks: tracks,
         recentConversation: history.map(h => ({ user: h.transcript, assistant: h.reply })),
@@ -743,6 +903,7 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
     return Buffer.concat(rendered);
   }
   onModuleDestroy() {
+    this.timers.dispose();
     if (this.ownsVoiceBridge) this.voiceBridge?.kill();
   }
 }

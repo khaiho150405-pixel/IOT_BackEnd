@@ -100,7 +100,11 @@ export class HighPassFilter {
       const x = chunk.readInt16LE(i);
       const y = this.b0 * x + this.b1 * this.x1 + this.b2 * this.x2 - this.a1 * this.y1 - this.a2 * this.y2;
       this.x2 = this.x1; this.x1 = x; this.y2 = this.y1; this.y1 = y;
-      out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(y))), i);
+      // Soft knee above -2.7 dBFS instead of a hard clamp: loud/close speech plus the
+      // filter overshoot no longer clips into harsh distortion that makes Whisper loop.
+      const a = Math.abs(y);
+      const limited = a <= 24000 ? y : Math.sign(y) * (24000 + 8767 * Math.tanh((a - 24000) / 8767));
+      out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(limited))), i);
     }
     return out;
   }
@@ -110,12 +114,20 @@ export class UtteranceDetector {
   private pre: Buffer[] = [];
   private preBytes = 0;
   private chunks: Buffer[] = [];
+  private bytes = 0;
+  private lastLoudBytes = 0;
   private elapsed = 0;
   private voiced = 0;
   private silence = 0;
-  constructor(private threshold = 500, private silenceMs = 900, private maxMs = 12000) {}
+  /**
+   * preRollMs: audio kept from before the first loud frame (soft first consonants).
+   * tailMs: silence kept after the last loud frame; the rest of the end-of-speech
+   * silence window is trimmed so Whisper does not decode ~1 s of room noise.
+   */
+  constructor(private threshold = 500, private silenceMs = 900, private maxMs = 12000,
+              private preRollMs = 400, private tailMs = 300) {}
   reset() {
-    this.pre = []; this.preBytes = 0; this.chunks = [];
+    this.pre = []; this.preBytes = 0; this.chunks = []; this.bytes = this.lastLoudBytes = 0;
     this.elapsed = this.voiced = this.silence = 0;
   }
   push(chunk: Buffer): Buffer | undefined {
@@ -127,15 +139,16 @@ export class UtteranceDetector {
     if (!this.chunks.length) {
       if (!loud) {
         this.pre.push(Buffer.from(chunk)); this.preBytes += chunk.length;
-        while (this.preBytes > 9600 && this.pre.length) this.preBytes -= this.pre.shift()!.length;
+        while (this.preBytes > this.preRollMs * 32 && this.pre.length) this.preBytes -= this.pre.shift()!.length;
         return;
       }
-      this.chunks = this.pre; this.pre = []; this.preBytes = 0;
+      this.chunks = this.pre; this.bytes = this.preBytes; this.pre = []; this.preBytes = 0;
     }
-    this.chunks.push(Buffer.from(chunk)); this.elapsed += ms;
-    if (loud) { this.voiced += ms; this.silence = 0; } else this.silence += ms;
+    this.chunks.push(Buffer.from(chunk)); this.bytes += chunk.length; this.elapsed += ms;
+    if (loud) { this.voiced += ms; this.silence = 0; this.lastLoudBytes = this.bytes; } else this.silence += ms;
     if (this.silence >= this.silenceMs || this.elapsed >= this.maxMs) {
-      const result = this.voiced >= 160 ? Buffer.concat(this.chunks) : undefined;
+      const keep = Math.min(this.bytes, this.lastLoudBytes + this.tailMs * 32);
+      const result = this.voiced >= 160 ? Buffer.concat(this.chunks).subarray(0, keep - (keep % 2)) : undefined;
       this.reset();
       return result;
     }

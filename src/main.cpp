@@ -47,6 +47,13 @@ CRGB leds[LED_COUNT];
 WebSocketsClient socketClient;
 std::atomic<bool> connected{false}, speaking{false}, ledEnabled{true};
 std::atomic<uint32_t> ledColor{0x00FF00};
+// 0 solid, 1 blink, 2 rainbow, 3 breathe, 4 alert (fast blink, for timers/alarms).
+std::atomic<uint8_t> ledEffect{0};
+std::atomic<uint8_t> ledBrightness{LED_BRIGHTNESS};
+// On-screen countdown pushed by the backend (timers, alarms, Pomodoro).
+portMUX_TYPE countdownMux = portMUX_INITIALIZER_UNLOCKED;
+uint32_t countdownEnd = 0;   // millis() when it reaches zero; 0 = none
+char countdownLabel[12] = "";
 std::atomic<bool> serverBusy{false};
 std::atomic<unsigned> uiState{0}; // offline, listening, thinking, speech, music, error
 portMUX_TYPE displayMux = portMUX_INITIALIZER_UNLOCKED;
@@ -592,6 +599,16 @@ void receiveJson(const uint8_t *data, size_t length) {
     strlcpy(lastReply, r, sizeof(lastReply));
     return;
   }
+  if (!strcmp(type, "countdown")) {
+    const uint32_t ms = doc["ms"] | 0u;
+    const char *label = doc["label"] | "";
+    portENTER_CRITICAL(&countdownMux);
+    countdownEnd = ms ? millis() + min(ms, 86400000u) : 0;
+    if (!countdownEnd) countdownEnd = ms ? 1 : 0; // millis() wrap guard
+    strlcpy(countdownLabel, label, sizeof(countdownLabel));
+    portEXIT_CRITICAL(&countdownMux);
+    return;
+  }
   if (strcmp(type, "command") || strcmp(doc["device"] | "", "led")) {
     sendError("unsupported_message");
     return;
@@ -607,6 +624,25 @@ void receiveJson(const uint8_t *data, size_t length) {
       return;
     }
     ledColor = (uint32_t(r) << 16) | (uint32_t(g) << 8) | uint32_t(b);
+    ledEnabled = true;
+  } else if (!strcmp(action, "effect")) {
+    const char *name = doc["effect"] | "";
+    const char *names[] = {"solid", "blink", "rainbow", "breathe", "alert"};
+    int found = -1;
+    for (int i = 0; i < 5; ++i) if (!strcmp(name, names[i])) found = i;
+    if (found < 0) {
+      sendError("unsupported_LED_effect");
+      return;
+    }
+    ledEffect = uint8_t(found);
+    ledEnabled = true;
+  } else if (!strcmp(action, "brightness") && doc["value"].is<int>()) {
+    const int value = doc["value"];
+    if (value < 5 || value > 255) {
+      sendError("brightness_out_of_range");
+      return;
+    }
+    ledBrightness = uint8_t(value);
     ledEnabled = true;
   } else {
     sendError("unsupported_LED_action");
@@ -642,6 +678,16 @@ void onSocketEvent(WStype_t type, uint8_t *payload, size_t length) {
           "\",\"audio\":{\"format\":\"pcm_s16le\",\"sample_rate\":16000,\"channels\":1},"
           "\"max_audio_chunk_bytes\":4096,\"led_enabled\":";
       hello += ledEnabled.load() ? "true" : "false";
+      // Real LED style, so a reconnecting backend does not assume the boot defaults.
+      {
+        const uint32_t c = ledColor.load();
+        const char *effects[] = {"solid", "blink", "rainbow", "breathe", "alert"};
+        char style[96];
+        snprintf(style, sizeof(style), ",\"led_color\":[%u,%u,%u],\"led_effect\":\"%s\",\"led_brightness\":%u",
+                 unsigned((c >> 16) & 0xFF), unsigned((c >> 8) & 0xFF), unsigned(c & 0xFF),
+                 effects[min(unsigned(ledEffect.load()), 4u)], unsigned(ledBrightness.load()));
+        hello += style;
+      }
       hello += "}";
       socketClient.sendTXT(hello);
       break;
@@ -957,9 +1003,22 @@ void hardwareTask(void *) {
 
           display.setTextSize(1);
           display.setCursor(0, 27);
-          display.print(states[min(unsigned(uiState.load()), 5u)]);
-          display.setCursor(62, 27);
-          display.printf("LED:%s", ledEnabled.load() ? "BAT" : "TAT");
+          uint32_t end; char label[12];
+          portENTER_CRITICAL(&countdownMux);
+          end = countdownEnd; memcpy(label, countdownLabel, sizeof(label));
+          portEXIT_CRITICAL(&countdownMux);
+          const int32_t left = end ? int32_t(end - millis()) : -1;
+          if (left >= 0) {
+            // "TAP TRUNG 24:59" replaces the state/LED texts while a countdown runs.
+            const uint32_t s = (uint32_t(left) + 999) / 1000;
+            // h:mm without seconds keeps "TAP TRUNG 1:29" clear of the page counter at x=98.
+            if (s >= 3600) display.printf("%.9s %u:%02u", label, unsigned(s / 3600), unsigned(s / 60 % 60));
+            else display.printf("%.9s %02u:%02u", label, unsigned(s / 60), unsigned(s % 60));
+          } else {
+            display.print(states[min(unsigned(uiState.load()), 5u)]);
+            display.setCursor(62, 27);
+            display.printf("LED:%s", ledEnabled.load() ? "BAT" : "TAT");
+          }
           display.setCursor(98, 27);
           display.printf("%u/%u", count ? unsigned(currentPage + 1) : 0, unsigned(count));
           display.drawFastHLine(0, 35, 128, SSD1306_WHITE);
@@ -977,10 +1036,18 @@ void hardwareTask(void *) {
       uint8_t breath = (sin(millis() / 300.0) + 1.0) * 100 + 30; // 30..230
       color = CRGB(0, breath, breath); // Neon Cyan
     } else if (ledEnabled) {
+      const uint32_t now = millis();
       color = CRGB(ledColor.load());
-      if (speaking) color.nscale8((millis() / 200) % 2 ? 255 : 30);
+      switch (ledEffect.load()) {
+        case 1: if ((now / 500) % 2) color = CRGB::Black; break;                       // blink
+        case 2: color = CHSV(uint8_t(now / 20), 255, 255); break;                      // rainbow
+        case 3: color.nscale8(uint8_t((sin(now / 600.0) + 1.0) * 110 + 25)); break;   // breathe
+        case 4: if ((now / 150) % 2) color = CRGB::Black; break;                       // alert
+        default: if (speaking) color.nscale8((now / 200) % 2 ? 255 : 30); break;      // solid
+      }
     }
     fill_solid(leds, LED_COUNT, color);
+    FastLED.setBrightness(ledEnabled && isOnline ? ledBrightness.load() : LED_BRIGHTNESS);
     FastLED.show();
     vTaskDelay(pdMS_TO_TICKS(25));
   }
