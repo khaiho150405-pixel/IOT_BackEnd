@@ -20,7 +20,8 @@ test('VAD excludes silence, keeps pre-roll, returns one bounded utterance', () =
   for (let i = 0; i < 12; i++) assert.equal(vad.push(tone(320)), undefined);
   let result: Buffer | undefined;
   for (let i = 0; i < 45; i++) result = vad.push(Buffer.alloc(640)) || result;
-  assert.ok(result && result.length >= 1140 * 32 && result.length <= 1500 * 32);
+  // 400 ms pre-roll + 240 ms tone + 300 ms tail (trailing silence trimmed) = 940 ms.
+  assert.ok(result && result.length >= 900 * 32 && result.length <= 1000 * 32);
   assert.equal(vad.push(Buffer.alloc(640)), undefined);
   assert.throws(() => vad.push(Buffer.alloc(3)));
 });

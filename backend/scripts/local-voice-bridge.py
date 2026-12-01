@@ -62,8 +62,14 @@ def split_for_tts(text: str, max_words: int = EDGE_MAX_CHUNK_WORDS) -> list[str]
     import unicodedata
 
     text = unicodedata.normalize("NFC", " ".join(text.split()))
+    if not text:
+        return []
+    # One failed chunk cancels the whole reply (TaskGroup), so every extra request
+    # is another chance to fail: short replies go out as a single request.
+    if len(text.split()) <= max(1, max_words):
+        return [text]
     chunks: list[str] = []
-    for phrase in re.split(r"(?<=[.!?;:,…])\s+", text):
+    for phrase in re.split(r"(?<=[.!?;:…])\s+", text):
         words = phrase.split()
         if not words:
             continue
@@ -358,9 +364,37 @@ def whisper_transcribe(model, frames: bytes, beam_size: int, english_model=None,
     return text, language, details
 
 
+def collapse_repeats(text: str) -> tuple[str, bool]:
+    """Whisper loops on short/clipped audio: 'Há lâu, há lâu, há lâu, há lâu' -> 'Há lâu'.
+    Any 1-4 word phrase repeated 3+ times in a row is kept once. zlib's
+    compression_ratio guard cannot catch these because short strings barely compress."""
+    import re
+
+    words = text.split()
+    changed = False
+    for n in range(1, 5):
+        norm = [re.sub(r"[^\w]", "", w.lower()) for w in words]
+        out, i = [], 0
+        while i < len(words):
+            j, reps = i + n, 1
+            while j + n <= len(words) and norm[j:j + n] == norm[i:i + n] and any(norm[i:i + n]):
+                reps += 1
+                j += n
+            if reps >= 3:
+                out.extend(words[i:i + n])
+                i = j
+                changed = True
+            else:
+                out.append(words[i])
+                i += 1
+        words = out
+    return " ".join(words).strip(" ,"), changed
+
+
 def decode_utterance(decoder, samples, language: str, beam_size: int, without_timestamps: bool,
                      details: dict) -> tuple[str, float | None]:
     import numpy as np
+    import unicodedata
 
     if os.environ.get("ASR_VAD_FILTER", "1") != "0":
         # The VAD only locates the speech; Whisper then gets it with 1 s of lead-in and 0.3 s
@@ -405,12 +439,16 @@ def decode_utterance(decoder, samples, language: str, beam_size: int, without_ti
         weights.append(max(1, len(piece)))
         scores.append(float(np.exp(segment.avg_logprob)))
     text = " ".join(p for p in kept if p).strip()
+    text, repeated = collapse_repeats(text)
+    if repeated:
+        details["dropped"].append("repeat_collapsed")
     folded = fold_text(text)
     if folded in WHISPER_HALLUCINATIONS or any(echo in folded for echo in LEGACY_PROMPT_ECHOES):
         details["dropped"].append(f"hallucination:{text[:40]}")
         text = ""
     # Foreign scripts (Thai, Cyrillic, CJK...) only appear on noise for this device.
-    if any(ord(c) > 127 and c not in VIETNAMESE_CHARS for c in text):
+    # Unicode punctuation/spaces ("…", curly quotes) are not a foreign script.
+    if any(ord(c) > 127 and c not in VIETNAMESE_CHARS and unicodedata.category(c)[0] not in "PZ" for c in text):
         details["dropped"].append(f"foreign_script:{text[:40]}")
         text = ""
     confidence = round(sum(w * s for w, s in zip(weights, scores)) / sum(weights), 3) if text and weights else None
@@ -486,7 +524,15 @@ class BridgeHandler(BaseHTTPRequestHandler):
                 self.synthesize(body)
             else:
                 self.send_json(404, {"error": "not_found"})
+        except UnicodeError as error:
+            # Server-side text/log encoding problem (UnicodeEncodeError is a ValueError),
+            # never the client's fault: it used to turn every recognised sentence with
+            # "ậ"/"ệ" into a silent HTTP 400 and a "nói lại" reply.
+            print(f"Local voice request failed on {self.path}: {type(error).__name__}", file=sys.stderr, flush=True)
+            self.send_json(500, {"error": "local_voice_encoding"})
         except (ValueError, wave.Error, json.JSONDecodeError) as error:
+            print(f"Local voice bad request on {self.path}: {type(error).__name__}: {str(error)[:120]}",
+                  file=sys.stderr, flush=True)
             self.send_json(400, {"error": str(error)[:120]})
         except Exception as error:
             print(f"Local voice request failed: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
@@ -513,7 +559,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
             text = str(result.get("text", "")).strip()
         elapsed = int((perf_counter() - started) * 1000)
         dropped = f", dropped: {details['dropped']}" if details.get("dropped") else ""
-        print(f"Local ASR completed ({self.engine}, {elapsed} ms, lang={detected_lang}{dropped}): \"{text}\"", flush=True)
+        try:  # logging must never cost the user their recognised sentence
+            print(f"Local ASR completed ({self.engine}, {elapsed} ms, lang={detected_lang}{dropped}): \"{text}\"",
+                  flush=True)
+        except Exception:
+            pass
         save_debug_audio(body, text, detected_lang, details)
         self.send_json(200, {"text": text[:400], "language": detected_lang, "engine": self.engine,
                              "confidence": details.get("confidence")})
@@ -532,6 +582,13 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
 
 def main():
+    # When started by hand with redirected output, Windows gives a cp1252 stdout
+    # that cannot encode Vietnamese ("ậ", "ệ"...). Force UTF-8 for every log line.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+        except Exception:
+            pass
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8010)

@@ -39,6 +39,9 @@ Get-Content -LiteralPath $LogPath -Encoding UTF8 -Tail 100 -Wait | ForEach-Objec
     '\[AI Decision\] Transcript: ".*" \| Intent: "(.*?)" \| Reply: "(.*)"$' {
       Write-Host "[$time] TRẢ LỜI  $($Matches[2])  [$($Matches[1])]" -ForegroundColor Cyan
     }
+    '\[Timer\] (\w+) due for [A-Za-z0-9:_-]+: (.*)$' {
+      Write-Host "[$time] HẸN GIỜ  $($Matches[2])  [$($Matches[1])]" -ForegroundColor Magenta
+    }
     '\[TTS\] (Piper vi-VN ok|Edge-TTS ok|Windows vi-VN ok)' {
       Write-Host "[$time] GIỌNG ĐỌC  $($Matches[1])" -ForegroundColor DarkCyan
     }

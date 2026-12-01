@@ -3,7 +3,9 @@ import { Server } from 'node:http';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { WebSocket, WebSocketServer, RawData } from 'ws';
-import { AiotService, Sensor, DecisionValue } from './aiot.service';
+import { AiotService, Sensor, DecisionValue, TurnOptions, wakeWordEnabled } from './aiot.service';
+import { LedStyle, spokenDuration, temperatureColor } from './skills';
+import { DueEvent, TimerEntry } from './timers';
 import { HistoryStore } from './history';
 import { applySpeakerVolume, decodeImaAdpcm, HighPassFilter, UtteranceDetector } from './audio';
 import { OledRenderer } from './display';
@@ -42,7 +44,20 @@ interface Session {
   /** Until then a reply may follow without the assistant's name (conversation window). */
   followUntil?: number;
   followTimer?: NodeJS.Timeout;
+  /** Last LED style this backend sent (firmware boots green, solid, brightness 40). */
+  led: { color: [number, number, number]; effect: 'solid' | 'blink' | 'rainbow' | 'breathe' | 'alert'; brightness: number };
+  ledMode: 'manual' | 'temperature';
+  ledBeforePomodoro?: LedSnapshot;
+  /** false until the firmware reported its real style (old firmware): then every part is (re)sent. */
+  ledKnown: boolean;
+  supportsCountdown?: boolean;
+  musicPlaying?: boolean;
+  lastTempColorAt: number;
 }
+
+type LedSnapshot = Session['led'] & { enabled?: boolean };
+const LED_EFFECTS = ['solid', 'blink', 'rainbow', 'breathe', 'alert'] as const;
+
 
 /** Speaker audio frame: 64 ms of PCM16 at 16 kHz (the device accepts up to 4096 bytes). */
 const AUDIO_FRAME_BYTES = 2048;
@@ -64,6 +79,7 @@ export class AiotGateway implements OnModuleDestroy {
   private server?: WebSocketServer;
   private sessions = new Set<Session>();
   private heartbeat?: NodeJS.Timeout;
+  private closing = false;
   private deviceUptime = new Map<string, number>();
   private oled = new OledRenderer();
   private music = new MusicLibrary();
@@ -73,7 +89,10 @@ export class AiotGateway implements OnModuleDestroy {
     @Optional() @Inject(AiotMqttService) private mqtt?: AiotMqttService,
     @Optional() @Inject(AuthService) private auth?: AuthService,
     @Optional() @Inject(SensorMonitor) private monitor?: SensorMonitor,
-  ) {}
+  ) {
+    this.ai.timers?.onDue(event => { void this.onTimerDue(event); });
+    this.ai.timers?.onChange(deviceId => this.pushCountdown(deviceId));
+  }
 
   attach(server: Server) {
     this.mqtt?.setGateway(this);
@@ -129,6 +148,8 @@ ${alert.message}`);
         detector: new UtteranceDetector(Number(process.env.VAD_RMS || 500),
           Number(process.env.VAD_SILENCE_MS || 1200), Number(process.env.VAD_MAX_MS || 12000)),
         busy: false, lastTurn: 0, rateStart: Date.now(), rateBytes: 0, textCount: 0, alive: true,
+        led: { color: [0, 255, 0], effect: 'solid', brightness: 40 }, ledMode: 'manual', lastTempColorAt: 0,
+        ledKnown: false,
         readyTimer: setTimeout(() => ws.close(1008, 'hello required'), 10000),
       };
       this.sessions.add(session);
@@ -192,7 +213,7 @@ ${alert.message}`);
       if (!s.id || !data.length || data.length > 4096) throw new Error('Invalid PCM');
       const pcm = s.micCodec === 'ima_adpcm' ? decodeImaAdpcm(data) : data;
       if (pcm.length % 2) throw new Error('Invalid PCM');
-      if (s.busy) return;
+      if (s.busy || s.pending) return;
       const filtered = s.highPass.process(pcm);
       if (process.env.MIC_DEBUG === '1') this.logMicLevel(s, filtered);
       const utterance = s.detector.push(filtered);
@@ -237,12 +258,21 @@ ${alert.message}`);
       // Do not guess after a backend/device reconnect. New firmware reports its
       // logical LED state in hello; older firmware remains unknown until an ACK.
       s.ledEnabled = typeof message.led_enabled === 'boolean' ? message.led_enabled : undefined;
+      const rgb = message.led_color;
+      if (Array.isArray(rgb) && rgb.length === 3 && rgb.every((v: unknown) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 255) &&
+          LED_EFFECTS.includes(message.led_effect) && Number.isInteger(message.led_brightness)) {
+        s.led = { color: [rgb[0], rgb[1], rgb[2]], effect: message.led_effect, brightness: message.led_brightness };
+        s.ledKnown = true;
+      }
+      s.supportsCountdown = message.countdown === true || s.ledKnown;
       clearTimeout(s.readyTimer);
       console.log(`Device hello accepted: ${s.id}`);
       // Register new devices so owners/admins can name them and grant access.
       void this.auth?.touchDevice(s.id!).catch(error => console.warn(`Device registry failed: ${(error as Error).message}`));
       this.sendListening(s);
       this.show(s, 'Dạ em chào đại ca!\nEm sẵn sàng rồi ạ.');
+      this.pushCountdown(s.id!);
+      this.replayMissed(s.id!);
       this.mqtt?.publishState(s.id!, { connected: true, ledEnabled: s.ledEnabled, busy: false });
       this.mqtt?.publishAlert(s.id!, this.monitor?.activeAlerts(s.id!) ?? []);
       this.sendLanHint(s, message);
@@ -273,9 +303,11 @@ ${alert.message}`);
         this.mqtt?.publishSensor(s.id!, s.sensor);
         this.monitor?.record(s.id, s.sensor.temperature, s.sensor.humidity, s.sensor.receivedAt);
       }
+      if (s.sensor && s.ledMode === 'temperature') void this.followTemperature(s);
     } else if (message.type === 'ack' && s.pending && message.id === s.pending.id) {
-      if (message.device === 'led' && message.action === s.pending.action &&
-          message.enabled === (s.pending.action === 'on')) {
+      const expected = s.pending.action === 'on' ? true : s.pending.action === 'off' ? false : message.enabled;
+      if (message.device === 'led' && message.action === s.pending.action && typeof message.enabled === 'boolean' &&
+          message.enabled === expected) {
         s.ledEnabled = message.enabled;
         if (s.id) this.mqtt?.publishState(s.id!, { connected: true, ledEnabled: s.ledEnabled, busy: s.busy });
         s.pending.resolve();
@@ -285,7 +317,7 @@ ${alert.message}`);
       s.playback.resolve();
     } else if (message.type === 'interrupt') {
       s.controller?.abort();
-      s.pending?.reject(new Error('Interrupted'));
+      if (s.controller) s.pending?.reject(new Error('Interrupted'));
       this.send(s, { type: 'audio_stop' });
       s.detector.reset();
       // processTurn's finally releases busy after the old work actually stops.
@@ -360,16 +392,18 @@ ${alert.message}`);
   }
 
   /**
-   * Sends an LED command and waits for the device ACK. On/off is idempotent, so a command
+   * Sends an LED command and waits for the device ACK. LED commands are idempotent, so a command
    * whose frame or ACK was delayed (Wi-Fi retry, busy device loop) is simply re-sent with the
    * same id; the first matching ACK wins and later duplicates are ignored.
    */
-  private async command(s: Session, action: 'on' | 'off', signal: AbortSignal) {
+  private async command(s: Session, action: 'on' | 'off' | 'color' | 'effect' | 'brightness', signal: AbortSignal,
+    payload: Record<string, unknown> = {}) {
+    if (s.pending) throw new Error('DEVICE_BUSY');
     const id = randomUUID();
     const started = performance.now();
     const resendMs = Number(process.env.LED_ACK_RESEND_MS || 1500);
     const timeoutMs = Number(process.env.LED_ACK_TIMEOUT_MS || 6000);
-    const message = { type: 'command', id, device: 'led', action };
+    const message = { type: 'command', id, device: 'led', action, ...payload };
     let attempts = 1;
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => finish(new Error('LED acknowledgement timed out')), timeoutMs);
@@ -492,22 +526,21 @@ ${alert.message}`);
       console.log(`Voice latency: audio=${Math.round(performance.now() - started)}ms device=${s.id}`);
     };
     try {
+      const options: TurnOptions = { deviceId: s.id, wakeRequired: requireWake && this.wakeRequired() };
       this.send(s, { type: 'status', state: 'thinking' });
-      this.show(s, 'Đang nghe, đại ca...');
+      // With the wake word on, most captures are room talk that will be ignored: keep the screen quiet.
+      if (!options.wakeRequired) this.show(s, 'Đang nghe, đại ca...');
       const [tracks, recent] = await this.wait(Promise.all([this.music.catalog(), this.history.recent(s.id!)]), signal);
-      const analysisTimeout = (process.env.AI_PROVIDER || 'ollama').toLowerCase() === 'ollama' ? 16000 : 8000;
+      const analysisTimeout = Number(process.env.ANALYSIS_TIMEOUT_MS) ||
+        ((process.env.AI_PROVIDER || 'ollama').toLowerCase() === 'ollama' ? 20000 : 8000);
       const analysisSignal = AbortSignal.any([signal, AbortSignal.timeout(analysisTimeout)]);
       const availableTracks = tracks.map(({ id, title }) => ({ id, title }));
       const analysis = Buffer.isBuffer(input) ?
-        this.ai.analyze(input, s.sensor, recent, availableTracks, analysisSignal, s.ledEnabled, requireWake) :
-        this.ai.analyzeText(input.text, s.sensor, recent, availableTracks, analysisSignal, s.ledEnabled);
+        this.ai.analyze(input, s.sensor, recent, availableTracks, analysisSignal, s.ledEnabled, options) :
+        this.ai.analyzeText(input.text, s.sensor, recent, availableTracks, analysisSignal, s.ledEnabled, options);
       const decision = await this.wait(analysis, analysisSignal);
       signal.throwIfAborted();
-      if (decision.intent === 'ignore') {
-        // Overheard talk without the assistant's name: put the idle screen back quietly.
-        if (requireWake && decision.transcript) this.show(s, 'Gọi "Trợ lý ơi"\nđể ra lệnh nhé.');
-        return;
-      }
+      if (decision.intent === 'ignore') return;
       console.log(`[AI Decision] Transcript: "${decision.transcript}" | Intent: "${decision.intent}" | Reply: "${decision.reply}"`);
       if (process.env.DEMO_FAST_CONFIRMATIONS === 'true') {
         if (decision.intent === 'led_on') decision.reply = 'Em đã bật đèn, đại ca.';
@@ -530,7 +563,11 @@ ${alert.message}`);
         // Spoken commands come from someone in the room; they are logged but not account-bound.
         if (Buffer.isBuffer(input)) void this.auth?.audit({ username: 'voice', source: 'voice',
           action: decision.intent === 'led_on' ? 'led:on' : 'led:off', deviceId: s.id, detail: decision.transcript });
-      } else if (decision.intent === 'music_play') music = await this.wait(this.music.read(decision.trackId), signal);
+      }
+      if (decision.action?.pomodoro === 'start' && !s.ledBeforePomodoro) s.ledBeforePomodoro = this.snapshot(s);
+      if (decision.action?.led) await this.applyLedStyle(s, decision.action.led, signal);
+      if (decision.action?.pomodoro === 'stop') await this.restoreLed(s, signal);
+      if (decision.intent === 'music_play') music = await this.wait(this.music.read(decision.trackId), signal);
       else if (decision.intent === 'music_stop') this.send(s, { type: 'audio_stop' });
       signal.throwIfAborted();
       readyReply = decision;
@@ -562,7 +599,10 @@ ${alert.message}`);
         }
       }
       if (speech.value) await this.stream(s, speech.value, signal, false, firstAudio);
-      if (music) await this.stream(s, music, signal, true, firstAudio);
+      if (music) {
+        s.musicPlaying = true;
+        try { await this.stream(s, music, signal, true, firstAudio); } finally { s.musicPlaying = false; }
+      }
     } catch (error) {
       if ((!signal.aborted || deadlineExpired) && s.ws.readyState === WebSocket.OPEN) {
         const timedOut = deadlineExpired || (error as Error).name === 'TimeoutError';
@@ -576,8 +616,11 @@ ${alert.message}`);
           recoveryController = new AbortController();
           s.controller = recoveryController;
           try {
-            const fallback = await this.wait(this.ai.speak('Em đang chậm phản hồi, đại ca nói lại giúp em nhé.', recoveryController.signal),
-              AbortSignal.any([recoveryController.signal, AbortSignal.timeout(700)]));
+            // Say what actually happened: "chậm phản hồi" only for real timeouts.
+            const recoveryText = timedOut ? 'Em đang chậm phản hồi, đại ca nói lại giúp em nhé.' :
+              'Dạ em nghe chưa rõ, đại ca nói lại giúp em nhé.';
+            const fallback = await this.wait(this.ai.speak(recoveryText, recoveryController.signal),
+              AbortSignal.any([recoveryController.signal, AbortSignal.timeout(1500)]));
             await this.stream(s, fallback, recoveryController.signal, false, firstAudio);
           } catch (fallbackError) {
             console.warn(`Prepared timeout voice unavailable: ${(fallbackError as Error).message}`);
@@ -601,18 +644,13 @@ ${alert.message}`);
     }
     return readyReply;
   }
-  /**
-   * Opens the no-name-needed window (WAKE_FOLLOWUP_MS, default 10 s) and, when a name is
-   * required, counts it down on the OLED once per second; at zero the screen goes back to
-   * the "call my name" hint. A new turn (busy) or disconnect stops the countdown.
-   */
   /** Keeps MQTT's retained state (busy, LED) in step with every turn start and end. */
   private publishBusy(s: Session) {
     if (s.id && s.ws.readyState === WebSocket.OPEN)
       this.mqtt?.publishState(s.id, { connected: true, ledEnabled: s.ledEnabled, busy: s.busy });
   }
   private wakeRequired(): boolean {
-    return typeof this.ai.wakeRequired === 'function' && this.ai.wakeRequired();
+    return wakeWordEnabled() && (this.ai.wakeRequired?.() ?? true);
   }
   /**
    * Tells the device it may record again, whether the assistant name is needed, and how long
@@ -628,10 +666,11 @@ ${alert.message}`);
    * A new turn (busy) or a disconnect cancels the end-of-window hint.
    */
   private startFollowWindow(s: Session) {
-    const windowMs = Number(process.env.WAKE_FOLLOWUP_MS || 10000);
-    clearTimeout(s.followTimer);
-    s.followUntil = Date.now() + windowMs;
-    if (!this.wakeRequired() || windowMs < 1000) return;
+    const configured = Number(process.env.WAKE_FOLLOWUP_MS ?? process.env.WAKE_WINDOW_MS ?? 10000);
+    const windowMs = Number.isFinite(configured) && configured >= 0 ? Math.min(configured, 2 ** 31 - 1) : 10000;
+    this.stopFollowWindow(s);
+    s.followUntil = this.wakeRequired() && windowMs > 0 ? Date.now() + windowMs : undefined;
+    if (!s.followUntil || windowMs < 1000) return;
     s.followTimer = setTimeout(() => {
       s.followTimer = undefined;
       if (s.busy || s.ws.readyState !== WebSocket.OPEN) return;
@@ -642,8 +681,215 @@ ${alert.message}`);
     clearTimeout(s.followTimer); s.followTimer = undefined;
   }
 
+  // ---------------------------------------------------------------------------
+  // LED styles (colour, effect, brightness, temperature mode)
+  // ---------------------------------------------------------------------------
+  private async applyLedStyle(s: Session, style: LedStyle, signal: AbortSignal) {
+    if (style.mode === 'temperature') {
+      const color = s.sensor ? temperatureColor(s.sensor.temperature) : s.led.color;
+      await this.setLed(s, { color, effect: 'solid' }, signal);
+    }
+    let brightness: number | undefined;
+    if (style.brightness === 'up') brightness = Math.min(255, Math.max(s.led.brightness * 2, s.led.brightness + 40));
+    else if (style.brightness === 'down') brightness = Math.max(8, Math.round(s.led.brightness / 2));
+    else if (typeof style.brightness === 'number') brightness = style.brightness;
+    if (style.mode !== 'temperature') await this.setLed(s, { color: style.color, effect: style.effect, brightness }, signal);
+    else if (brightness !== undefined) await this.setLed(s, { brightness }, signal);
+    if (style.mode === 'temperature') {
+      s.ledMode = 'temperature';
+      s.lastTempColorAt = 0;
+    } else if (style.color || style.effect) s.ledMode = 'manual';
+  }
+
+  /** Sends only what changes; each part is acknowledged by the firmware. */
+  private snapshot(s: Session): LedSnapshot { return { ...s.led, color: [...s.led.color], enabled: s.ledEnabled }; }
+
+  private async setLed(s: Session, next: Partial<LedSnapshot>, signal: AbortSignal) {
+    const force = !s.ledKnown;
+    if (next.color && (force || next.color.join() !== s.led.color.join())) {
+      const [r, g, b] = next.color;
+      await this.command(s, 'color', signal, { r, g, b });
+      s.led.color = [r, g, b];
+    }
+    if (next.effect && (force || next.effect !== s.led.effect)) {
+      await this.command(s, 'effect', signal, { effect: next.effect });
+      s.led.effect = next.effect;
+    }
+    if (next.brightness !== undefined && (force || next.brightness !== s.led.brightness)) {
+      await this.command(s, 'brightness', signal, { value: next.brightness });
+      s.led.brightness = next.brightness;
+    }
+    if (next.color && next.effect && next.brightness !== undefined) s.ledKnown = true;
+    if (next.enabled !== undefined && s.ledEnabled !== next.enabled) {
+      await this.command(s, next.enabled ? 'on' : 'off', signal);
+    }
+  }
+
+  private async restoreLed(s: Session, signal: AbortSignal) {
+    const before = s.ledBeforePomodoro;
+    s.ledBeforePomodoro = undefined;
+    if (before) await this.setLed(s, before, signal);
+  }
+
+  /** Temperature mode: re-colour at most every 15 s, only when idle and the colour really changes. */
+  private async followTemperature(s: Session) {
+    if (!s.sensor || s.busy || s.pending || s.ledEnabled === false || Date.now() - s.lastTempColorAt < 15_000) return;
+    const color = temperatureColor(s.sensor.temperature);
+    s.lastTempColorAt = Date.now();
+    if (color.every((value, i) => Math.abs(value - s.led.color[i]) < 12)) return;
+    try { await this.setLed(s, { color }, AbortSignal.timeout(4000)); }
+    catch (error) { console.warn(`Temperature LED update failed: ${(error as Error).message}`); }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Timers, alarms, Pomodoro
+  // ---------------------------------------------------------------------------
+  private online(deviceId: string) {
+    return [...this.sessions].find(s => s.id === deviceId && s.ws.readyState === WebSocket.OPEN);
+  }
+
+  /** OLED countdown for the device's nearest timer/Pomodoro phase (alarms only in their last hour). */
+  private countdownRefresh = new Map<string, NodeJS.Timeout>();
+  private missed = new Map<string, { entry: TimerEntry; event: DueEvent; at: number }[]>();
+
+  private pushCountdown(deviceId: string) {
+    clearTimeout(this.countdownRefresh.get(deviceId));
+    this.countdownRefresh.delete(deviceId);
+    const s = this.online(deviceId);
+    if (!s?.supportsCountdown || !this.ai.timers) return;
+    const now = Date.now();
+    const alarm = this.ai.timers.list(deviceId).find(e => e.kind === 'alarm' && e.dueAt - now > 3_600_000);
+    if (alarm) {
+      const refresh = setTimeout(() => this.pushCountdown(deviceId), Math.min(2 ** 31 - 1, alarm.dueAt - now - 3_600_000 + 500));
+      refresh.unref?.();
+      this.countdownRefresh.set(deviceId, refresh);
+    }
+    const next = this.ai.timers.list(deviceId).find(e => e.kind !== 'alarm' || e.dueAt - now <= 3_600_000);
+    const label = !next ? '' : next.kind === 'alarm' ? 'BAO THUC' : next.kind === 'timer' ? 'HEN GIO' :
+      next.pomodoro?.phase === 'break' ? 'NGHI' : 'TAP TRUNG';
+    try { this.send(s, { type: 'countdown', ms: next ? Math.max(1, next.dueAt - now) : 0, label }); } catch { /* offline */ }
+  }
+
+  /** Announcements that could not be delivered (device offline) are replayed on its next hello, within 1 h. */
+  private replayMissed(deviceId: string) {
+    const queued = this.missed.get(deviceId);
+    this.missed.delete(deviceId);
+    for (const item of queued ?? []) if (Date.now() - item.at < 3_600_000) void this.onTimerDue(item.event);
+  }
+
+  private async onTimerDue({ entry, next }: DueEvent) {
+    const p = entry.pomodoro;
+    let text: string, repeat = 1, alert = false;
+    let after: Partial<Session['led']> | 'restore' | undefined;
+    if (entry.kind === 'timer') {
+      text = entry.label ? `Reng reng! Hết ${spokenDuration(entry.durationMs ?? 0)} rồi, đại ca nhớ ${entry.label} nhé!` :
+        `Reng reng! Hết ${spokenDuration(entry.durationMs ?? 0)} hẹn giờ rồi đại ca ơi!`;
+      repeat = 2; alert = true;
+    } else if (entry.kind === 'alarm') {
+      text = entry.label ? `Đến giờ rồi đại ca ơi! Em nhắc đại ca ${entry.label}.` : 'Reng reng! Đến giờ báo thức rồi, đại ca dậy thôi!';
+      repeat = 3; alert = true;
+    } else if (p?.phase === 'focus' && next) {
+      text = `Hết ${p.focusMin} phút tập trung rồi! Đại ca nghỉ ${p.breakMin} phút nhé.`;
+      after = { color: [0, 255, 0], effect: 'breathe' };
+    } else if (p?.phase === 'focus') {
+      text = `Hoàn thành ${p.cycles} lượt Pomodoro rồi, đại ca giỏi quá!`;
+      after = 'restore';
+    } else {
+      text = `Hết giờ nghỉ rồi, vào lượt tập trung thứ ${next?.pomodoro?.cycle ?? (p?.cycle ?? 0) + 1} trong ${p?.focusMin ?? 25} phút nào!`;
+      after = { color: [255, 0, 0], effect: 'solid' };
+    }
+    console.log(`[Timer] ${entry.kind} due for ${entry.deviceId}: ${text}`);
+    const delivered = await this.announce(entry, text, { repeat, alert, after });
+    if (!delivered && !this.closing) {
+      const queue = this.missed.get(entry.deviceId) ?? [];
+      queue.push({ entry, event: { entry, next }, at: Date.now() });
+      this.missed.set(entry.deviceId, queue.slice(-5));
+    }
+  }
+
+  /**
+   * Speaks a timer/alarm message on the device: waits (up to 10 min) for the
+   * device to be online and idle, blinks the LED for alerts, repeats the
+   * message, and stops early on the BOOT-button interrupt.
+   */
+  private async announce(entry: TimerEntry, text: string,
+    options: { repeat: number; alert: boolean; after?: Partial<Session['led']> | 'restore' }): Promise<boolean> {
+    const giveUp = Date.now() + 10 * 60_000;
+    let s = this.online(entry.deviceId);
+    while (!s || s.busy || s.pending) {
+      if (this.closing) return false;
+      if (Date.now() > giveUp) { console.warn(`[Timer] ${entry.kind} for ${entry.deviceId} postponed until it reconnects`); return false; }
+      // An alarm/timer is more important than a song: stop the music instead of ringing minutes late.
+      if (s?.musicPlaying && entry.kind !== 'pomodoro') s.controller?.abort(new Error('Timer due'));
+      await sleep(500, undefined, { ref: false });
+      s = this.online(entry.deviceId);
+    }
+    const controller = new AbortController();
+    s.busy = true; s.controller = controller;
+    this.publishBusy(s);
+    this.stopFollowWindow(s);
+    s.detector.reset();
+    const signal = controller.signal;
+    const before = this.snapshot(s);
+    const hour = this.ai.world.parts().hour;
+    // Prepare the morning briefing while the alarm rings (weather fetch + TTS take seconds).
+    const briefWork = entry.kind === 'alarm' && !entry.label && hour >= 4 && hour < 11 ?
+      this.ai.briefing(s.sensor, s.id, signal).then(async text => ({ text, pcm: await this.ai.speak(text, signal) })) : undefined;
+    briefWork?.catch(() => undefined);
+    try {
+      this.show(s, text);
+      if (options.alert) {
+        try {
+          await this.setLed(s, { color: entry.kind === 'alarm' ? [255, 0, 0] : [255, 90, 0], effect: 'alert' }, signal);
+        } catch (error) {
+          if (signal.aborted) throw error;
+          console.warn(`[Timer] LED alert unavailable: ${(error as Error).message}`);
+        }
+      }
+      let pcm: Buffer | undefined;
+      try { pcm = await this.wait(this.ai.speak(text, signal), AbortSignal.any([signal, AbortSignal.timeout(12_000)])); }
+      catch (error) { if (signal.aborted) throw error; console.warn(`[Timer] voice unavailable: ${(error as Error).message}`); }
+      for (let i = 0; pcm && i < options.repeat; i++) {
+        if (i) await sleep(1200, undefined, { signal });
+        await this.stream(s, pcm, signal);
+      }
+      // A morning alarm continues with the briefing.
+      if (briefWork) {
+        // Keeps the firmware's 15 s "server stuck" watchdog fed while the briefing finishes.
+        this.send(s, { type: 'status', state: 'thinking' });
+        const brief = await this.wait(briefWork, AbortSignal.any([signal, AbortSignal.timeout(12_000)]));
+        this.show(s, brief.text);
+        await this.stream(s, brief.pcm, signal);
+      }
+    } catch (error) {
+      if (!signal.aborted) console.warn(`[Timer] announcement failed: ${(error as Error).message}`);
+    } finally {
+      // Restore the LED even after an interrupt, then apply the next Pomodoro colour.
+      s.controller = undefined; // a second BOOT press must not cancel the restore
+      const restore = AbortSignal.timeout(6000);
+      try {
+        if (options.alert) await this.setLed(s, before, restore);
+        if (options.after === 'restore') await this.restoreLed(s, restore);
+        else if (options.after) await this.setLed(s, options.after, restore);
+      } catch (error) { console.warn(`[Timer] LED restore failed: ${(error as Error).message}`); }
+      s.busy = false; s.controller = undefined; s.detector.reset();
+      this.publishBusy(s);
+      if (s.ws.readyState === WebSocket.OPEN) {
+        try {
+          this.send(s, { type: 'audio_stop' });
+          this.startFollowWindow(s);
+          this.sendListening(s);
+        } catch { /* closed */ }
+      }
+      this.pushCountdown(entry.deviceId);
+    }
+    return true;
+  }
   onModuleDestroy() {
+    this.closing = true;
     if (this.heartbeat) clearInterval(this.heartbeat);
+    for (const timer of this.countdownRefresh.values()) clearTimeout(timer);
+    this.countdownRefresh.clear();
     for (const s of this.sessions) { this.stopFollowWindow(s); s.controller?.abort(); s.ws.terminate(); }
     this.server?.close();
   }

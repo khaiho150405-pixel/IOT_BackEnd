@@ -321,9 +321,10 @@ Nguồn qua hai thanh nguồn của breadboard, đi vòng mép trái bo (phía U
   | `CO LOI - NOI LAI` | Lượt vừa rồi lỗi, nói lại |
 
   Góc phải: `D:BAT`/`D:TAT` là trạng thái đèn.
-- **Gọi tên trước khi ra lệnh:** "Trợ lý ơi, bật đèn lên" (tên đặt ở cuối câu cũng được: "Tắt đèn đi trợ lý ơi"). Câu không có tên được coi là người trong phòng nói chuyện với nhau và bị bỏ qua lặng lẽ (không trả lời, không ghi log nội dung). Chỉ gọi "Trợ lý ơi" thì AI đáp "Dạ, em nghe đây đại ca" và chờ câu tiếp.
+- **Gọi tên trước khi ra lệnh:** "Trợ lý ơi, bật đèn lên" (tên đặt ở cuối câu cũng được: "Tắt đèn đi trợ lý ơi"). Trợ lý bỏ qua câu không gọi tên ngoài cửa sổ nói tiếp. Console chẩn đoán vẫn hiển thị câu mic nhận dạng được. Chỉ gọi "Trợ lý ơi" thì AI đáp "Dạ, em nghe đây đại ca" và chờ câu tiếp.
 - **Nói tiếp không cần gọi lại tên** trong 10 giây sau mỗi câu trả lời; OLED đếm ngược "Em đang nghe đại ca... Còn 9 giây", hết giờ thì hiện lại gợi ý gọi tên. Đổi tên/thời gian bằng `WAKE_WORDS` (nhiều tên cách nhau dấu phẩy; để trống = luôn nghe như trước) và `WAKE_FOLLOWUP_MS` trong `backend/.env`. Lệnh gõ trên dashboard và MQTT không cần tên.
 - Khi OLED hiện `Listen`, thử: "Trợ lý ơi, xin chào", "Trợ lý ơi, bật đèn lên", "Tắt đèn đi trợ lý", "Trợ lý ơi, nhiệt độ trong phòng bao nhiêu", "Trợ lý ơi, kể chuyện cười đi", "Trợ lý ơi, ba cộng bốn bằng mấy".
+- Các câu lệnh khác gồm “mấy giờ rồi”, “mai có mưa không”, “hẹn giờ 5 phút”, “đặt báo thức 6 giờ sáng”, “bắt đầu Pomodoro” và “đổi đèn sang màu tím nhấp nháy”. Firmware trong nhánh này hỗ trợ đếm ngược trên OLED và đổi màu, độ sáng, hiệu ứng LED.
 - AI làm ngay yêu cầu, không hỏi lại; chỉ hỏi lại khi câu nghe sai đến mức không đoán được ý, hoặc với câu phủ định về đèn ("Đừng tắt đèn").
 - Hủy lượt đang xử lý hoặc dừng nói/nhạc: **nhấn rồi thả BOOT** khi board đang chạy (không nhấn RESET).
 - Nhạc: thêm file WAV PCM16 mono 16 kHz (≤ 10 MB) vào `backend/music` và khai báo trong `backend/music/catalog.json` (hoặc đặt file `.mp4` trong `backend/music/mp4`). Chuyển đổi: `ffmpeg -i input.mp3 -ac 1 -ar 16000 -c:a pcm_s16le backend/music/song.wav`. Thư viện trống thì AI nói thật là chưa có bài.

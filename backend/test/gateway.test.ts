@@ -380,8 +380,8 @@ test('spoken turns need the assistant name, except right after an answer', async
   const wakeFlags: boolean[] = [];
   let answer = true;
   const ai = {
-    async analyze(_pcm: Buffer, _s: any, _h: any, _t: any, _signal: any, _led: any, requireWake: boolean): Promise<DecisionValue> {
-      wakeFlags.push(requireWake);
+    async analyze(_pcm: Buffer, _s: any, _h: any, _t: any, _signal: any, _led: any, options: { wakeRequired: boolean }): Promise<DecisionValue> {
+      wakeFlags.push(options.wakeRequired);
       return answer ? { transcript: 'Trợ lý ơi, chào em', language: 'vi', intent: 'chat', reply: 'Dạ em chào đại ca.', trackId: '' } :
         { transcript: 'nói chuyện riêng', language: 'vi', intent: 'ignore', reply: '', trackId: '' };
     },
