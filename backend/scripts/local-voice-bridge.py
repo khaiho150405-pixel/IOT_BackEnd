@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Loopback-only Vietnamese ASR and Edge TTS bridge for the local Ollama provider."""
+"""Loopback-only Vietnamese ASR and TTS bridge for the local Ollama provider."""
 
 import argparse
 import asyncio
@@ -10,8 +10,10 @@ import shutil
 import subprocess
 import sys
 import wave
+from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Lock
 from time import perf_counter
 
 
@@ -50,6 +52,8 @@ EDGE_COOLDOWN_S = float(os.environ.get("EDGE_TTS_COOLDOWN_S", "30"))
 EDGE_COOLDOWN_MAX_S = float(os.environ.get("EDGE_TTS_COOLDOWN_MAX_S", "600"))
 _edge_skip_until = 0.0
 _edge_failures = 0
+PIPER_MODEL = os.environ.get("LOCAL_PIPER_MODEL", "").strip()
+_piper_lock = Lock()
 
 
 def split_for_tts(text: str, max_words: int = EDGE_MAX_CHUNK_WORDS) -> list[str]:
@@ -141,30 +145,48 @@ async def render_edge(text: str, voice: str, ffmpeg: str) -> bytes:
         tasks = [group.create_task(guarded(part)) for part in parts]
     mp3_parts = [task.result() for task in tasks]
     # Concatenated MP3 frames form a valid stream, so one FFmpeg call decodes them all.
+    return device_pcm(b"".join(mp3_parts), ffmpeg)
+
+
+def device_pcm(audio: bytes, ffmpeg: str) -> bytes:
     result = subprocess.run(
         [ffmpeg, "-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-f", "s16le",
          "-ar", "16000", "-ac", "1", "pipe:1"],
-        input=b"".join(mp3_parts), stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
+        input=audio, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
         timeout=20,
     )
     if result.returncode != 0 or not result.stdout:
-        raise RuntimeError("FFmpeg could not decode Edge TTS audio")
+        raise RuntimeError("FFmpeg could not convert synthesized audio to device PCM")
     return result.stdout
 
 
-def render_windows_vietnamese(text: str) -> bytes:
-    """Offline Vietnamese voice (Windows OneCore "Microsoft An") through SAPI.
+@lru_cache(maxsize=1)
+def piper_voice():
+    from piper import PiperVoice
 
-    pyttsx3 only lists the classic SAPI voices (English David/Zira), so its
-    fallback read Vietnamese with an English voice. OneCore voices are reachable
-    through SAPI by enumerating their token category explicitly."""
+    config_path = Path(PIPER_MODEL + ".json")
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    language = config.get("language", {}).get("code", "").replace("-", "_").lower()
+    if language != "vi_vn" or config.get("espeak", {}).get("voice") != "vi":
+        raise RuntimeError("LOCAL_PIPER_MODEL must be a Vietnamese Piper voice")
+    return PiperVoice.load(PIPER_MODEL, config_path=config_path)
+
+
+def render_piper(text: str, ffmpeg: str) -> bytes:
+    audio = io.BytesIO()
+    with _piper_lock, wave.open(audio, "wb") as wav_file:
+        piper_voice().synthesize_wav(text, wav_file)
+    return device_pcm(audio.getvalue(), ffmpeg)
+
+
+def render_windows_vietnamese(text: str) -> bytes:
+    """Render with the Vietnamese Windows OneCore voice."""
     import tempfile
 
     import comtypes
     import comtypes.client as cc
 
     comtypes.CoInitialize()  # request handler threads need their own COM apartment
-    path = tempfile.mktemp(".wav")
     try:
         speaker = cc.CreateObject("SAPI.SpVoice")
         category = cc.CreateObject("SAPI.SpObjectTokenCategory")
@@ -175,32 +197,40 @@ def render_windows_vietnamese(text: str) -> bytes:
         if token is None:
             raise RuntimeError("no Vietnamese Windows voice installed (Settings > Time & language > Speech)")
         speaker.Voice = token
-        stream = cc.CreateObject("SAPI.SpFileStream")
-        stream.Format.Type = 18  # SAFT16kHz16BitMono: exactly the device format
-        stream.Open(path, 3)
-        try:
-            speaker.AudioOutputStream = stream
-            speaker.Speak(text)
-        finally:
-            stream.Close()
-        with wave.open(path, "rb") as audio:
-            if audio.getnchannels() != 1 or audio.getsampwidth() != 2 or audio.getframerate() != 16000:
-                raise RuntimeError("unexpected Windows voice format")
-            pcm = audio.readframes(audio.getnframes())
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = os.path.join(temp_dir, "speech.wav")
+            stream = cc.CreateObject("SAPI.SpFileStream")
+            stream.Format.Type = 18  # SAFT16kHz16BitMono: exactly the device format
+            stream.Open(path, 3)
+            try:
+                speaker.AudioOutputStream = stream
+                speaker.Speak(text)
+            finally:
+                stream.Close()
+            with wave.open(path, "rb") as audio:
+                if audio.getnchannels() != 1 or audio.getsampwidth() != 2 or audio.getframerate() != 16000:
+                    raise RuntimeError("unexpected Windows voice format")
+                pcm = audio.readframes(audio.getnframes())
         if not pcm:
             raise RuntimeError("Windows voice produced no audio")
         return pcm
     finally:
-        if os.path.exists(path):
-            os.remove(path)
         comtypes.CoUninitialize()
 
 
 async def render_speech(text: str, voice: str, ffmpeg: str) -> tuple[bytes, str]:
-    """Returns PCM16 and the engine name; only "edge" audio should be cached by callers."""
+    """Return PCM16 and the engine name, using Vietnamese voices throughout."""
     global _edge_skip_until, _edge_failures
 
-    # 1. Edge TTS (natural neural voice), chunked with per-chunk retry
+    if PIPER_MODEL:
+        try:
+            started = perf_counter()
+            pcm = await asyncio.to_thread(render_piper, text, ffmpeg)
+            print(f"[TTS] Piper vi-VN ok ({int((perf_counter() - started) * 1000)} ms)", flush=True)
+            return pcm, "piper"
+        except Exception as error:
+            print(f"[TTS] Piper vi-VN failed: {error}", flush=True)
+
     if perf_counter() >= _edge_skip_until:
         try:
             started = perf_counter()
@@ -212,49 +242,16 @@ async def render_speech(text: str, voice: str, ffmpeg: str) -> tuple[bytes, str]
             cooldown = min(EDGE_COOLDOWN_MAX_S, EDGE_COOLDOWN_S * (2 ** _edge_failures))
             _edge_failures += 1
             _edge_skip_until = perf_counter() + cooldown
-            print(f"[TTS] Edge-TTS failed ({type(e).__name__}); using offline voice for {int(cooldown)} s", flush=True)
+            print(f"[TTS] Edge-TTS failed ({type(e).__name__}); retry after {int(cooldown)} s", flush=True)
 
-    # 2. Offline Vietnamese Windows voice
-    try:
-        started = perf_counter()
-        pcm = await asyncio.to_thread(render_windows_vietnamese, text)
-        print(f"[TTS] Offline Vietnamese voice ok ({int((perf_counter() - started) * 1000)} ms)", flush=True)
-        return pcm, "windows"
-    except Exception as e:
-        print(f"[TTS] Offline Vietnamese voice failed: {e}", flush=True)
-
-    # 3. Last resort: pyttsx3 default voice (may not pronounce Vietnamese)
-    print("[TTS] Falling back to offline pyttsx3 voice engine...", flush=True)
-    try:
-        import pyttsx3
-        import tempfile
-
-        engine = pyttsx3.init()
-        engine.setProperty("rate", 160)
-        tmp = tempfile.mktemp(".wav")
-        engine.save_to_file(text, tmp)
-        engine.runAndWait()
-        with open(tmp, "rb") as f:
-            raw_wav = f.read()
-        if os.path.exists(tmp):
-            os.remove(tmp)
-        result = subprocess.run(
-            [ffmpeg, "-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-f", "s16le",
-             "-ar", "16000", "-ac", "1", "pipe:1"],
-            input=raw_wav, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
-            timeout=10,
-        )
-        if result.returncode == 0 and result.stdout:
-            return result.stdout, "pyttsx3"
-    except Exception as e:
-        print(f"[TTS] Offline fallback failed: {e}", flush=True)
-
-    raise RuntimeError("Both Edge TTS and offline fallback failed.")
-
-
-def choose_voice(text: str, default_voice: str, lang: str | None = None) -> str:
-    # Hệ thống luôn phản hồi bằng tiếng Việt với giọng đọc chuẩn
-    return default_voice
+    if sys.platform == "win32":
+        try:
+            pcm = await asyncio.to_thread(render_windows_vietnamese, text)
+            print("[TTS] Windows vi-VN ok", flush=True)
+            return pcm, "windows"
+        except Exception as error:
+            print(f"[TTS] Windows vi-VN failed: {error}", flush=True)
+    raise RuntimeError("Vietnamese TTS is unavailable.")
 
 
 # Whisper tends to "hear" these stock phrases (from subtitles in its training
@@ -468,7 +465,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/health":
-            self.send_json(200, {"status": "ok", "asr": self.engine, "tts": "edge-tts"})
+            self.send_json(200, {"status": "ok", "asr": self.engine, "tts": "piper" if PIPER_MODEL else "edge-tts"})
         else:
             self.send_json(404, {"error": "not_found"})
 
@@ -528,11 +525,9 @@ class BridgeHandler(BaseHTTPRequestHandler):
             payload = body.decode("utf-8", errors="replace")
         request = json.loads(payload)
         text = request.get("text")
-        lang = request.get("language")
         if not isinstance(text, str) or not text.strip() or len(text) > 400:
             raise ValueError("text must contain 1 to 400 characters")
-        chosen_voice = choose_voice(text.strip(), self.voice, lang)
-        pcm, engine = asyncio.run(render_speech(text.strip(), chosen_voice, self.ffmpeg))
+        pcm, engine = asyncio.run(render_speech(text.strip(), self.voice, self.ffmpeg))
         self.send_bytes(200, pcm, "audio/pcm; rate=16000; channels=1; format=s16le", {"X-TTS-Engine": engine})
 
 
@@ -615,7 +610,9 @@ def main():
             )
         print(f"Local Whisper model {model_name} ready.", flush=True)
     BridgeHandler.ffmpeg = ffmpeg_path()
-    BridgeHandler.voice = os.environ.get("LOCAL_TTS_VOICE", "vi-VN-HoaiMyNeural")
+    default_voice = "vi-VN-HoaiMyNeural"
+    configured_voice = os.environ.get("LOCAL_TTS_VOICE", default_voice).strip()
+    BridgeHandler.voice = configured_voice if configured_voice.lower().startswith("vi-vn-") else default_voice
     server = ThreadingHTTPServer((args.host, args.port), BridgeHandler)
     server.daemon_threads = True
     print(f"Local voice bridge ready at http://{args.host}:{args.port}", flush=True)

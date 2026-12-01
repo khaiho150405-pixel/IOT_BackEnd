@@ -743,7 +743,10 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
   async speak(text: string, signal: AbortSignal, language?: string): Promise<Buffer> {
     signal.throwIfAborted();
     const lang = language || 'vi';
-    const key = `${process.env.AI_PROVIDER || 'gemini'}|${lang}|${process.env.LOCAL_TTS_VOICE || process.env.GEMINI_VOICE || 'Kore'}|${process.env.GEMINI_TTS_MODEL}|${text}`;
+    const voice = this.localProvider() && process.env.LOCAL_PIPER_MODEL?.trim()
+      ? process.env.LOCAL_PIPER_MODEL.trim()
+      : process.env.LOCAL_TTS_VOICE || process.env.GEMINI_VOICE || 'Kore';
+    const key = `${process.env.AI_PROVIDER || 'gemini'}|${lang}|${voice}|${process.env.GEMINI_TTS_MODEL}|${text}`;
     const cached = this.speechCache.get(key);
     if (cached) return cached;
     const persistent = this.staticSpeech.has(text);
@@ -792,10 +795,9 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
       if (!response.ok) throw new Error(`Local speech synthesis HTTP ${response.status}`);
       const pcm = Buffer.from(await response.arrayBuffer());
       if (!pcm.length || pcm.length > 8_000_000 || pcm.length % 2) throw new Error('Local TTS returned invalid PCM audio.');
-      // Fallback voices are used only while Edge TTS is failing; caching them would
-      // keep the lower-quality voice for that phrase after Edge recovers.
+      const preferred = process.env.LOCAL_PIPER_MODEL?.trim() ? 'piper' : 'edge';
       const engine = response.headers.get('x-tts-engine');
-      if (engine && engine !== 'edge') this.fallbackSpeech.add(pcm);
+      if (engine && engine !== preferred) this.fallbackSpeech.add(pcm);
       return pcm;
     }
     const legacy = process.env.GEMINI_API_STYLE === 'legacy';
