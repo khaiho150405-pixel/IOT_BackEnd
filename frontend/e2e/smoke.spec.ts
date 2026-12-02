@@ -90,12 +90,12 @@ test.describe('chủ nhà', () => {
     await expect(page.getByLabel('Mật khẩu')).toHaveValue('');
   });
 
-  test('tải lại trang thì phải đăng nhập lại (phiên tạm chỉ ở bộ nhớ)', async ({ page, openGuest, signIn }) => {
+  test('tải lại trang vẫn giữ phiên (cookie refresh của BM, xem security.spec.ts)', async ({ page, openGuest, signIn }) => {
     await openGuest();
     await signIn();
     await page.reload();
     await expect(page.getByTestId('conn-server')).toHaveAttribute('data-state', 'online');
-    await expect(page.getByTestId('logout')).toHaveCount(0);
+    await expect(page.getByTestId('logout')).toBeVisible();
   });
 
   test('màn chủ nhà qua axe không có lỗi nghiêm trọng', async ({ openGuest, signIn, expectNoSeriousA11y }) => {

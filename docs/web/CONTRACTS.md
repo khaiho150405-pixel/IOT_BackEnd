@@ -43,7 +43,14 @@ Thân lỗi `{ statusCode, message, code, ...extra }` (giữ thân Nest cũ, th�
 
 - `/app/*`: tệp trong `public/app` (thư mục `AIOT_PUBLIC_DIR`, mặc định `<cwd>/public`). `assets/*` cache một năm `immutable`; tệp khác và `index.html` `no-cache`. Đường dẫn không có tệp → `index.html`; tệp có đuôi mà thiếu → 404; chưa build → 503. CSP của `/app/`: `script-src 'self'` (không inline), `style-src 'self' 'unsafe-inline'`, `connect-src 'self'`.
 - `WEB_APP_ROOT=legacy|app` (mặc định `legacy`, đọc lúc khởi động; giá trị khác làm backend dừng). Với `app`, `/`, `/dashboard`, `/mobile` chuyển 302 tới `/app/`. `/sw.js`, manifest, `/trust`, `/ca.crt`, icon và alias API giữ nguyên.
-- `cookie-parser` đã gắn trong `main.ts` cho BM.
+- `cookie-parser` đã gắn trong `main.ts`.
+
+## Phiên web và quyền (BM, chi tiết ở `docs/web/SECURITY.md`)
+
+- `POST /api/auth/web/login | refresh | logout`: refresh token chỉ trong cookie `__Secure-aiot_rt` (HttpOnly, Secure, SameSite=Strict, Path=/api/auth/web); access token 15 phút trong thân, app giữ trong bộ nhớ; tải lại trang thì `frontend/src/api/session.ts` tự gọi `web/refresh` (thay cho ghi chú "tải lại là đăng nhập lại" ở mục Frontend). Cookie Secure hoạt động trên `http://127.0.0.1`/`localhost` (ngữ cảnh an toàn), không có cờ riêng cho e2e.
+- Endpoint cookie cần `Origin` đúng trang đang phục vụ (403 `FORBIDDEN` nếu không); `/api/live` từ chối Origin lạ bằng 403 lúc upgrade; `WEB_ALLOWED_ORIGINS` cho Vite dev.
+- Đăng xuất thu hồi cả họ phiên: access token đó nhận 401, live của nó đóng 4401, `LogoutHooks` chạy (PS đăng ký gỡ Push; app gửi `pushEndpoint` trong thân logout).
+- Route mới: `@Require`/`@Public` và một dòng trong `backend/test/security/matrix.ts`, nếu không `npm run check` đỏ.
 
 ## Đồng hồ e2e
 
