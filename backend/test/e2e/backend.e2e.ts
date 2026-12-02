@@ -90,8 +90,7 @@ test('e2e backend: simulator, LED with ACK, typed command, owner events, clock, 
     await until(async () => (await led(true)).status === 404);
     await sim.start();
 
-    // WEB_APP_ROOT=app after one restart, then back to legacy after another; data survives.
-    await server.restart({ webAppRoot: 'app' });
+    // No WEB_APP_ROOT: the new app is the default. Back to legacy with one restart, then app again; data survives.
     for (const path of ['/', '/dashboard', '/mobile']) {
       const response = await fetch(`${baseUrl}${path}`, { redirect: 'manual' });
       assert.equal(response.status, 302, path);
@@ -103,6 +102,9 @@ test('e2e backend: simulator, LED with ACK, typed command, owner events, clock, 
     const back = await fetch(`${baseUrl}/dashboard`, { redirect: 'manual' });
     assert.equal(back.status, 200);
     assert.equal((await fetch(`${baseUrl}/`, { redirect: 'manual' })).headers.get('location'), '/dashboard');
+    await server.restart({ webAppRoot: 'app' });
+    assert.equal((await fetch(`${baseUrl}/mobile`, { redirect: 'manual' })).headers.get('location'), '/app/');
+    assert.equal((await server.login()).user.username, server.owner.username);
   } catch (error) {
     console.error(server.logTail(60));
     throw error;

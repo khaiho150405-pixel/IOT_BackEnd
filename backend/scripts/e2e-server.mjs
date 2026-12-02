@@ -143,7 +143,8 @@ export async function startE2eServer(options = {}) {
     },
     tail: (n = 40) => lines.slice(-n).join('\n'),
   };
-  let webAppRoot = options.webAppRoot ?? 'legacy';
+  // Unset: the backend's own default (app) applies, so tests see what a plain start does.
+  let webAppRoot = options.webAppRoot;
   let extraEnv = { ...(options.env ?? {}) };
   let child;
 
@@ -157,7 +158,7 @@ export async function startE2eServer(options = {}) {
     TLS_DIR: join(sandbox, 'data', 'tls'), MDNS_ENABLED: 'false', MQTT_ENABLED: 'true', MQTT_PORT: String(mqttPort),
     AUTH_DB_FILE: join(sandbox, 'data', 'aiot.sqlite'), OWNER_USERNAME: OWNER.username, OWNER_PASSWORD: OWNER.password,
     DEVICE_TOKEN: deviceToken, AI_PROVIDER: 'ollama', OLLAMA_URL: ollama.url, LOCAL_VOICE_BRIDGE_URL: bridge.url,
-    LOCAL_ASR_ENGINE: 'whisper', LOCALAPPDATA: join(sandbox, 'appdata'), WEB_APP_ROOT: webAppRoot,
+    LOCAL_ASR_ENGINE: 'whisper', LOCALAPPDATA: join(sandbox, 'appdata'), ...(webAppRoot ? { WEB_APP_ROOT: webAppRoot } : {}),
     LAN_HINT: 'false', HA_DISCOVERY: 'false',
     ...extraEnv,
   });
@@ -185,7 +186,7 @@ export async function startE2eServer(options = {}) {
     baseUrl, httpsUrl: `https://127.0.0.1:${httpsPort}`, port, httpsPort, mqttPort,
     deviceWsUrl: `ws://127.0.0.1:${port}/aiot`, liveWsUrl: `ws://127.0.0.1:${port}/api/live`,
     deviceToken, owner: { ...OWNER }, sandbox, logFile, ollama, bridge, sim, Esp32Sim,
-    get webAppRoot() { return webAppRoot; },
+    get webAppRoot() { return webAppRoot ?? 'app'; },
     logTail: log.tail,
     /** Signs in the owner with the token API (BM adds the cookie session). */
     async login() {
@@ -277,7 +278,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const controlPort = Number(argument('control-port') || process.env.AIOT_E2E_CONTROL_PORT || await freePort());
   const server = await startE2eServer({
     port: Number(argument('port') || process.env.AIOT_E2E_PORT || 0) || undefined,
-    webAppRoot: argument('web-app-root') || process.env.WEB_APP_ROOT || 'legacy',
+    webAppRoot: argument('web-app-root') || process.env.WEB_APP_ROOT || undefined,
     sim: !process.argv.includes('--no-sim'), keepSandbox: process.argv.includes('--keep-sandbox'),
     log: process.argv.includes('--log'),
   });

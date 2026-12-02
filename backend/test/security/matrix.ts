@@ -32,8 +32,8 @@ export const MATRIX: MatrixRow[] = [
   // ---- pages, PWA files, public views
   { route: 'GET /health', access: 'public', expect: page(200) },
   { route: 'GET /', access: 'public', expect: page(302) },
-  { route: 'GET /dashboard', access: 'public', expect: page(200) },
-  { route: 'GET /mobile', access: 'public', expect: page(200) },
+  { route: 'GET /dashboard', access: 'public', expect: page(302) },          // WEB_APP_ROOT=app (default) → /app/
+  { route: 'GET /mobile', access: 'public', expect: page(302) },
   { route: 'GET /trust', access: 'public', expect: page(200) },
   { route: 'GET /ca.crt', access: 'public', expect: page(404) },            // HTTPS off in this test
   { route: 'GET /api/network', access: 'public', expect: page(200) },

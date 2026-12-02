@@ -60,8 +60,10 @@ test('/app/: index.html no-cache with a strict CSP, hashed assets cached a year,
   assert.equal(bare.headers.get('location'), '/app/');
 });
 
-test('WEB_APP_ROOT accepts legacy (default) or app; the e2e clock module exists only with AIOT_E2E=1', () => {
-  assert.equal(webAppRoot(undefined), 'legacy');
+test('WEB_APP_ROOT accepts app (default) or legacy; the e2e clock module exists only with AIOT_E2E=1', () => {
+  assert.equal(webAppRoot(undefined), 'app');
+  assert.equal(webAppRoot(''), 'app');
+  assert.equal(webAppRoot('legacy'), 'legacy');
   assert.equal(webAppRoot(' APP '), 'app');
   assert.throws(() => webAppRoot('new'), /legacy or app/);
   assert.equal(webModules({}).includes(WebTestingModule), false);

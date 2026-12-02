@@ -4,11 +4,11 @@ Các mục khác (khởi động, sao lưu, nhật ký) do gói sau bổ sung. P
 
 ## Chuyển URL và quay lui (`WEB_APP_ROOT`)
 
-- `WEB_APP_ROOT=legacy` (mặc định): `/dashboard`, `/mobile` là hai trang HTML cũ; ứng dụng mới vẫn mở được ở `/app/`.
-- `WEB_APP_ROOT=app`: `/`, `/dashboard`, `/mobile` chuyển 302 tới `/app/`. `/sw.js`, `/manifest.webmanifest`, `/icons/*`, `/trust`, `/ca.crt` và mọi alias API giữ nguyên địa chỉ.
+- `WEB_APP_ROOT=app` (mặc định từ G1, kể cả khi không đặt biến): `/`, `/dashboard`, `/mobile` chuyển 302 tới `/app/`.
+- `WEB_APP_ROOT=legacy` (quay lui): `/dashboard`, `/mobile` là hai trang HTML cũ (vẫn nằm trong repo); ứng dụng mới vẫn mở được ở `/app/`. `/sw.js`, `/manifest.webmanifest`, `/icons/*`, `/trust`, `/ca.crt` và mọi alias API giữ nguyên địa chỉ.
 - Đổi cờ trong môi trường chạy backend rồi **khởi động lại một lần**. Giá trị khác hai giá trị trên làm backend dừng ngay khi khởi động (không chạy nhầm chế độ).
 - Trước khi bật `app`: `npm run build` trong `frontend/` (đầu ra `backend/public/app/`). Chưa build thì `/app/` trả 503.
-- Quay lui: đặt lại `legacy`, khởi động lại. `/sw.js` khi đó là service worker cũ; lần mở trang kế tiếp trình duyệt nhận nó và xóa cache của bản app. Có test: `backend/test/e2e/pwa.e2e.ts` (app → legacy → app).
+- Quay lui: đặt lại `legacy`, khởi động lại. `/sw.js` khi đó là service worker cũ; lần mở trang kế tiếp trình duyệt nhận nó và xóa cache của bản app. Có test: `backend/test/e2e/backend.e2e.ts` (không đặt cờ = app → legacy → app), `backend/test/e2e/pwa.e2e.ts`, `backend/test/web/app-shell.test.ts`.
 
 ## Service worker và cập nhật
 

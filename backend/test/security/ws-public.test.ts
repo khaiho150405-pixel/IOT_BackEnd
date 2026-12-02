@@ -122,7 +122,8 @@ test('check:public for responses: visitors (also through the tunnel) get no key,
   const findings: string[] = [];
   for (const path of ['/api/public/devices', '/api/network', '/api/auth/status', '/health', '/manifest.webmanifest', '/sw.js', '/dashboard', '/mobile', '/trust']) {
     const response = await request(`${url}${path}`, { headers: tunnel });
-    assert.equal(response.status, 200, path);
+    // /dashboard and /mobile only redirect to /app/ by default (WEB_APP_ROOT=app); the app build is scanned by check:public.
+    assert.equal(response.status, ['/dashboard', '/mobile'].includes(path) ? 302 : 200, path);
     for (const f of scanText(response.text, secrets)) findings.push(`${path}: ${f.rule}: ${f.match}`);
   }
   const guest = live(port, origin);

@@ -42,7 +42,7 @@ test('local HTTPS, certificate download, HTTPS redirect, PWA files and the live 
     env: { ...process.env, GEMINI_API_KEY: 'test-only-not-a-real-key', DEVICE_TOKEN: token, AI_PROVIDER: 'gemini',
       HOST: '127.0.0.1', PORT: String(port), HTTPS_PORT: String(httpsPort), TLS_DIR: tlsDir, MDNS_ENABLED: 'false',
       DATABASE_URL: '', AUTH_DB_FILE: ':memory:', AUTH_JWT_SECRET: '', OWNER_USERNAME: 'owner', OWNER_PASSWORD: 'owner-pass-123',
-      MQTT_ENABLED: 'false', FONT_DIR: '', LIVE_MAX_GUESTS: '2' },
+      MQTT_ENABLED: 'false', FONT_DIR: '', LIVE_MAX_GUESTS: '2', WEB_APP_ROOT: 'legacy' }, // legacy pages: the way back
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let output = '';

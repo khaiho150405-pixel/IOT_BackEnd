@@ -42,7 +42,7 @@ Thân lỗi `{ statusCode, message, code, ...extra }` (giữ thân Nest cũ, th�
 ## Trang và `/app/`
 
 - `/app/*`: tệp trong `public/app` (thư mục `AIOT_PUBLIC_DIR`, mặc định `<cwd>/public`). `assets/*` cache một năm `immutable`; tệp khác và `index.html` `no-cache`. Đường dẫn không có tệp → `index.html`; tệp có đuôi mà thiếu → 404; chưa build → 503. CSP của `/app/`: `script-src 'self'` (không inline), `style-src 'self' 'unsafe-inline'`, `connect-src 'self'`.
-- `WEB_APP_ROOT=legacy|app` (mặc định `legacy`, đọc lúc khởi động; giá trị khác làm backend dừng). Với `app`, `/`, `/dashboard`, `/mobile` chuyển 302 tới `/app/`. `/sw.js`, manifest, `/trust`, `/ca.crt`, icon và alias API giữ nguyên.
+- `WEB_APP_ROOT=app|legacy` (mặc định `app` từ G1; trước đó `legacy`, đọc lúc khởi động; giá trị khác làm backend dừng). Với `app`, `/`, `/dashboard`, `/mobile` chuyển 302 tới `/app/`. `/sw.js`, manifest, `/trust`, `/ca.crt`, icon và alias API giữ nguyên.
 - `cookie-parser` đã gắn trong `main.ts`.
 
 ## Phiên web và quyền (BM, chi tiết ở `docs/web/SECURITY.md`)

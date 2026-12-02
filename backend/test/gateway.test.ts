@@ -251,7 +251,7 @@ test('actual NestJS bootstrap exposes health and authenticates WS without callin
       AI_PROVIDER: 'gemini', HOST: '127.0.0.1', PORT: String(port), DATABASE_URL: '', FONT_DIR: '',
       DEMO_FAST_CONFIRMATIONS: 'false', AUTH_DB_FILE: ':memory:', AUTH_JWT_SECRET: '',
       OWNER_USERNAME: 'owner', OWNER_PASSWORD: 'owner-pass-123', MQTT_ENABLED: 'false',
-      HTTPS_ENABLED: 'false', MDNS_ENABLED: 'false' },
+      HTTPS_ENABLED: 'false', MDNS_ENABLED: 'false', WEB_APP_ROOT: 'legacy' }, // legacy pages: the way back
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let output = '';

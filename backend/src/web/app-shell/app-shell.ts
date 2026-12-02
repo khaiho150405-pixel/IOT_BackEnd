@@ -14,11 +14,11 @@ export function publicDir(): string {
 
 export type WebAppRoot = 'legacy' | 'app';
 /**
- * WEB_APP_ROOT decides what /, /dashboard and /mobile open: the two legacy pages (default)
- * or the new app at /app/. Read once at startup: switching needs one restart.
+ * WEB_APP_ROOT decides what /, /dashboard and /mobile open: the new app at /app/ (default)
+ * or the two legacy pages (legacy, the way back). Read once at startup: switching needs one restart.
  */
 export function webAppRoot(value = process.env.WEB_APP_ROOT): WebAppRoot {
-  const mode = (value || 'legacy').trim().toLowerCase();
+  const mode = (value || 'app').trim().toLowerCase();
   if (mode !== 'legacy' && mode !== 'app') throw new Error('WEB_APP_ROOT must be legacy or app.');
   return mode;
 }
