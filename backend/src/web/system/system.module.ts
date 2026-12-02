@@ -1,5 +1,9 @@
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
+import { ServiceProbes } from './probes';
+import { SystemController } from './system.controller';
+import { SystemService } from './system.service';
 
-/** Stub do NB tạo; gói AI điền: GET /system/metrics. Đã đăng ký sẵn trong web/index.ts. */
-@Module({})
+/** AI: GET /api/system/metrics. ServiceProbes dùng chung với cài đặt trợ lý (nhà cung cấp thực tế). */
+@Global()
+@Module({ controllers: [SystemController], providers: [ServiceProbes, SystemService], exports: [ServiceProbes] })
 export class SystemModule {}

@@ -1,5 +1,8 @@
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
+import { AssistantSettingsController } from './assistant-settings.controller';
+import { AssistantSettingsService } from './assistant-settings.service';
 
-/** Stub do NB tạo; gói AI điền: GET/PATCH /assistant/settings. Đã đăng ký sẵn trong web/index.ts. */
-@Module({})
+/** AI: GET/PATCH /api/assistant/settings. Global để màn Hệ thống (SystemModule) đọc nhà cung cấp thực tế. */
+@Global()
+@Module({ controllers: [AssistantSettingsController], providers: [AssistantSettingsService], exports: [AssistantSettingsService] })
 export class AssistantSettingsModule {}

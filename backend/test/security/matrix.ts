@@ -91,6 +91,10 @@ export const MATRIX: MatrixRow[] = [
   { route: 'GET /api/alerts/settings', access: 'authenticated', expect: gated(200) },
   { route: 'POST /api/alerts/settings', access: 'device:manage', body: {}, expect: gated(201) },
   { route: 'GET /api/live/events', access: 'authenticated', expect: gated(200) },
+  { route: 'GET /api/system/metrics', access: 'authenticated', expect: gated(200) },   // AI
+  { route: 'GET /api/assistant/settings', access: 'authenticated', expect: gated(200) },   // AI
+  // Without an Idempotency-Key the PATCH answers 400 after the gate: that proves the account passed it.
+  { route: 'PATCH /api/assistant/settings', access: 'device:manage', body: { version: 0 }, expect: gated(400) },   // AI
 
   // ---- accounts, rooms, audit
   { route: 'GET /api/users', access: 'user:manage', expect: gated(200) },
