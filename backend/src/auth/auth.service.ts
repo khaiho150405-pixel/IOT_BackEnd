@@ -7,6 +7,8 @@ import {
   AuditLog, AuditSource, Device, Permission, RefreshToken, Role, Room, User, authEntities,
 } from './entities';
 import { hashPassword, randomToken, sha256, signJwt, verifyJwt, verifyPassword } from './crypto';
+import { webEntities } from '../web/db/registry';
+import { runWebMigrations } from '../web/db/migrate';
 
 export type Action =
   | 'device:view' | 'device:control' | 'device:chat'   // per device
@@ -61,11 +63,13 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       const file = process.env.AUTH_DB_FILE || join(process.cwd(), 'data', 'aiot.sqlite');
       const memory = !postgres && file === ':memory:';
       if (!postgres && !memory) mkdirSync(dirname(file), { recursive: true });
+      // SQLite schema is versioned (web/db/migrations); PostgreSQL keeps synchronize.
       this.db = new DataSource(postgres ?
-        { type: 'postgres', url: process.env.DATABASE_URL, entities: authEntities(true), synchronize: true } :
-        { type: 'sqljs', entities: authEntities(false), synchronize: true,
+        { type: 'postgres', url: process.env.DATABASE_URL, entities: [...authEntities(true), ...webEntities(true)], synchronize: true } :
+        { type: 'sqljs', entities: [...authEntities(false), ...webEntities(false)], synchronize: false,
           ...(memory ? {} : { location: file, autoSave: true }) });
       await this.db.initialize();
+      if (!postgres) await runWebMigrations(this.db, memory ? undefined : file);
       this.secret = this.loadSecret(memory || postgres ? undefined : join(dirname(file), 'auth-secret'));
       await this.unifyAccounts();
       await this.bootstrapOwnerFromEnv();

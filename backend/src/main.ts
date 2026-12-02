@@ -1,16 +1,14 @@
 import 'reflect-metadata';
 import 'dotenv/config';
 import {
-  BadGatewayException, BadRequestException, ConflictException, Controller,
-  Get, Inject, Module, NotFoundException, Param, Post, Body, Query, Req, Res,
+  BadRequestException, Controller, Get, Inject, Module, NotFoundException, Param, Post, Body, Query, Req, Res,
 } from '@nestjs/common';
 import { APP_GUARD, NestFactory } from '@nestjs/core';
+import cookieParser from 'cookie-parser';
 import { AuthController } from './auth/auth.controller';
-import { AuthGuard, Require, clientIp, clientSource, currentUser, isDirectLocal, isPrivateClient, isProxiedHttps } from './auth/auth.guard';
-import { AuthService, AuthUser } from './auth/auth.service';
+import { AuthGuard, Require, clientIp, clientSource, currentUser, isPrivateClient } from './auth/auth.guard';
+import { AuthService } from './auth/auth.service';
 import { AiotGateway } from './aiot/aiot.gateway';
-import { AiotService } from './aiot/aiot.service';
-import { HistoryStore } from './aiot/history';
 import { AiotMqttService } from './aiot/mqtt.service';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -18,43 +16,36 @@ import { createServer as createHttpsServer, Server as HttpsServer } from 'node:h
 import { DevicesService } from './aiot/devices.service';
 import { HISTORY_RANGES, HistoryRange, SensorMonitor } from './aiot/sensor-monitor';
 import { LiveHub } from './network/live';
-import { ensureTls, TlsMaterial } from './network/tls';
+import { ensureTls } from './network/tls';
 import { MdnsHandle, startMdns } from './network/mdns';
 import { MANIFEST, SERVICE_WORKER, appIcon } from './network/pwa';
+import { CoreServicesModule } from './web/core-services.module';
+import { webModules } from './web/index';
+import { deviceError } from './web/errors';
+import { network, publicDir, redirectToHttps, webAppRoot } from './web/app-shell/app-shell';
+import { Public } from './web/security/security';
 
 const PAGE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
-/** Runtime network facts shared with the routes below (filled in by main()). */
-const network: { tls?: TlsMaterial; httpsPort: number; mdnsName?: string } = { httpsPort: 3443 };
-
-
-/**
- * Browsers on other machines are sent to HTTPS so passwords never cross the LAN in clear
- * text. localhost stays on HTTP (already private), and so do /trust and /ca.crt, which
- * phones need before they trust the certificate. HTTPS_REDIRECT=false disables this.
- */
-function redirectToHttps(req: any, response: any): boolean {
-  if (!network.tls || req.socket?.encrypted || isProxiedHttps(req) || isDirectLocal(req) || process.env.HTTPS_REDIRECT === 'false') return false;
-  const host = String(req.hostname || req.headers?.host || '').split(':')[0];
-  response.redirect(302, `https://${host}:${network.httpsPort}${req.originalUrl || req.url}`);
-  return true;
-}
+/** Read once: WEB_APP_ROOT=app sends /, /dashboard and /mobile to the new app (one restart to switch back). */
+const APP_ROOT = webAppRoot();
 
 async function sendPage(response: any, file: string, req?: any) {
   if (req && redirectToHttps(req, response)) return;
-  const html = await readFile(join(process.cwd(), 'public', file), 'utf8');
+  const html = await readFile(join(publicDir(), file), 'utf8');
   response.setHeader('Content-Security-Policy', PAGE_CSP);
   response.setHeader('X-Content-Type-Options', 'nosniff');
   response.setHeader('Referrer-Policy', 'no-referrer');
   response.type('html').send(html);
 }
 
-function deviceError(error: unknown, busyMessage: string): never {
-  const message = (error as Error).message;
-  if (message === 'DEVICE_OFFLINE') throw new NotFoundException('ESP32 đang offline.');
-  if (message === 'DEVICE_BUSY') throw new ConflictException(busyMessage);
-  if (message === 'TURN_FAILED') throw new BadGatewayException('AI chưa xử lý được câu này. Kiểm tra backend/API rồi thử lại.');
-  throw error;
+/** Legacy page or, with WEB_APP_ROOT=app, the new app. */
+function sendRootPage(response: any, file: string, req: any) {
+  if (APP_ROOT === 'app') {
+    if (!redirectToHttps(req, response)) response.redirect(302, '/app/');
+    return;
+  }
+  return sendPage(response, file, req);
 }
 
 @Controller()
@@ -64,7 +55,7 @@ class HealthController {
     @Inject(DevicesService) private readonly devicesView: DevicesService,
     @Inject(SensorMonitor) private readonly monitor: SensorMonitor) {}
 
-  @Get('health') health() {
+  @Get('health') @Public() health() {
     return {
       status: 'ok',
       protocol: 'aiot-pcm16-v2',
@@ -76,15 +67,16 @@ class HealthController {
   }
 
   // Pages are public; every API they call requires a signed-in account.
-  @Get() root(@Req() req: any, @Res() response: any) {
-    if (!redirectToHttps(req, response)) response.redirect(302, '/dashboard');
+  @Get() @Public() root(@Req() req: any, @Res() response: any) {
+    if (!redirectToHttps(req, response)) response.redirect(302, APP_ROOT === 'app' ? '/app/' : '/dashboard');
   }
-  @Get('dashboard') dashboard(@Req() req: any, @Res() response: any) { return sendPage(response, 'dashboard.html', req); }
-  @Get('mobile') mobile(@Req() req: any, @Res() response: any) { return sendPage(response, 'mobile.html', req); }
+  @Get('dashboard') @Public() dashboard(@Req() req: any, @Res() response: any) { return sendRootPage(response, 'dashboard.html', req); }
+  @Get('mobile') @Public() mobile(@Req() req: any, @Res() response: any) { return sendRootPage(response, 'mobile.html', req); }
   /** Certificate install guide; stays reachable over plain HTTP on purpose. */
-  @Get('trust') trust(@Res() response: any) { return sendPage(response, 'trust.html'); }
+  @Get('trust') @Public() trust(@Res() response: any) { return sendPage(response, 'trust.html'); }
 
   @Get('ca.crt')
+  @Public()
   caCertificate(@Res() response: any) {
     if (!network.tls) throw new NotFoundException('HTTPS đang tắt.');
     response.setHeader('Content-Type', 'application/x-x509-ca-cert');
@@ -97,6 +89,7 @@ class HealthController {
    * same private network; through a tunnel or from the Internet the list stays empty.
    */
   @Get('api/network')
+  @Public()
   networkInfo(@Req() req: any) {
     const local = isPrivateClient(req);
     return { https: !!network.tls, httpsPort: network.httpsPort, mdnsName: local ? network.mdnsName ?? null : null,
@@ -104,17 +97,20 @@ class HealthController {
   }
 
   @Get('manifest.webmanifest')
+  @Public()
   manifest(@Res() response: any) {
     response.type('application/manifest+json').send(JSON.stringify(MANIFEST));
   }
 
   @Get('sw.js')
+  @Public()
   serviceWorker(@Res() response: any) {
     response.setHeader('Cache-Control', 'no-cache');
     response.type('application/javascript').send(SERVICE_WORKER);
   }
 
   @Get('icons/:file')
+  @Public()
   icon(@Param('file') file: string, @Res() response: any) {
     const match = /^(icon|maskable|apple-touch)-(\d+)\.png$/.exec(file);
     const size = match ? Number(match[2]) : 0;
@@ -147,6 +143,7 @@ class HealthController {
 
   /** Visitors without an account: only temperature, humidity and LED state (read-only). */
   @Get('api/public/devices')
+  @Public()
   async publicDevices() {
     return { devices: await this.devicesView.publicDevices() };
   }
@@ -215,9 +212,9 @@ class HealthController {
   }
 }
 @Module({
+  imports: [CoreServicesModule, ...webModules()],
   controllers: [HealthController, AuthController],
-  providers: [AuthService, { provide: APP_GUARD, useClass: AuthGuard },
-    AiotGateway, AiotService, HistoryStore, AiotMqttService, DevicesService, LiveHub, SensorMonitor],
+  providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
 })
 class AppModule {}
 
@@ -236,6 +233,8 @@ async function main() {
   }
   const app = await NestFactory.create(AppModule);
   app.getHttpAdapter().getInstance().disable('x-powered-by');
+  // Cookies are only read by the web session endpoints (package BM).
+  app.use(cookieParser());
   app.enableShutdownHooks();
   await app.init();
   app.get(AiotGateway).attach(app.getHttpServer());
@@ -244,7 +243,7 @@ async function main() {
   const port = Number(process.env.PORT || 3100);
   const host = process.env.HOST || '0.0.0.0';
   await app.listen(port, host);
-  console.log(`[AIoT] Server is listening at http://${host}:${port}`);
+  console.log(`[AIoT] Server is listening at http://${host}:${port} (WEB_APP_ROOT=${APP_ROOT})`);
 
   // Local HTTPS for browsers/phones (the ESP32 keeps using plain ws:// on PORT).
   let httpsServer: HttpsServer | undefined;

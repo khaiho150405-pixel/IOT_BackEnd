@@ -1,12 +1,18 @@
-import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, OnModuleDestroy, Optional } from '@nestjs/common';
 import type { IncomingMessage, Server as HttpServer } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { AuthService, AuthUser } from '../auth/auth.service';
 import { DevicesService } from '../aiot/devices.service';
 import { routeUpgrade } from './upgrade';
 import { clientIp } from '../auth/auth.guard';
+import { LiveEvent, LiveEvents } from '../web/live/live-events';
+import { isAllowedWsOrigin } from '../web/security/security';
 
-interface LiveClient { ws: WebSocket; ip: string; token?: string; user?: AuthUser; guest?: boolean; last?: string; busy?: boolean }
+interface LiveClient {
+  ws: WebSocket; ip: string; token?: string; user?: AuthUser; guest?: boolean; last?: string; busy?: boolean;
+  /** Devices in the last snapshot sent to this account: owner events are filtered by them. */
+  deviceIds?: Set<string>;
+}
 
 /**
  * /api/live: pushes each browser its device view whenever something changes (connection,
@@ -19,6 +25,10 @@ interface LiveClient { ws: WebSocket; ip: string; token?: string; user?: AuthUse
  * of the LIVE_MAX_CLIENTS slots (the rest stays free for accounts), one address holds at most
  * LIVE_MAX_PER_IP connections that are not signed in, and a connection that says nothing is
  * closed after 5 s. Visitors share one public snapshot instead of each querying the database.
+ *
+ * Signed-in clients also receive owner events as { type: 'event', event: { type, eventId,
+ * deviceId, at } } (web/live/live-events.ts); `ready` carries the current cursor so a client
+ * can later ask GET /api/live/events?after=<cursor> for what it missed. Visitors never get events.
  */
 @Injectable()
 export class LiveHub implements OnModuleDestroy {
@@ -30,8 +40,20 @@ export class LiveHub implements OnModuleDestroy {
   private readonly maxPerIp = Number(process.env.LIVE_MAX_PER_IP || 5);
   private publicView?: { at: number; data: Promise<unknown[]> };
 
-  constructor(@Inject(AuthService) private auth: AuthService, @Inject(DevicesService) private devices: DevicesService) {
+  private unsubscribe?: () => void;
+
+  constructor(@Inject(AuthService) private auth: AuthService, @Inject(DevicesService) private devices: DevicesService,
+    @Optional() @Inject(LiveEvents) private events?: LiveEvents) {
     this.wss.on('connection', (ws, req) => this.connect(ws, req));
+    this.unsubscribe = this.events?.subscribe(event => this.broadcast(event));
+  }
+
+  private broadcast(event: LiveEvent) {
+    for (const c of this.clients) {
+      if (!c.user || c.guest || !c.token) continue;
+      if (event.deviceId !== null && !c.deviceIds?.has(event.deviceId)) continue;
+      this.send(c, { type: 'event', event });
+    }
   }
 
   attach(server: HttpServer) {
@@ -47,6 +69,7 @@ export class LiveHub implements OnModuleDestroy {
 
   private connect(ws: WebSocket, req: IncomingMessage) {
     const ip = clientIp(req);
+    if (!isAllowedWsOrigin(req)) { ws.close(4403, 'origin not allowed'); return; }
     // Per address: at most maxPerIp connections still waiting to identify themselves, and
     // (below) at most maxPerIp visitors. Accounts are never limited per address, so a phone
     // that signs in behind the same router as several visitors still gets through.
@@ -74,7 +97,7 @@ export class LiveHub implements OnModuleDestroy {
       if (!client.user && this.count(c => !!c.user) >= this.maxClients) { ws.close(1013, 'busy'); return; }
       client.token = message.token; client.user = user; client.guest = false; client.last = undefined;
       clearTimeout(deadline);
-      this.send(client, { type: 'ready', user });
+      this.send(client, { type: 'ready', user, cursor: this.events?.cursor() ?? null });
       await this.push(client);
     });
     ws.on('close', () => { clearTimeout(deadline); this.clients.delete(client); });
@@ -100,6 +123,7 @@ export class LiveHub implements OnModuleDestroy {
       }
       client.user = user;
       const devices = await this.devices.visibleDevices(user);
+      client.deviceIds = new Set(devices.map(d => d.id));
       const signature = JSON.stringify(devices);
       if (signature !== client.last) {
         client.last = signature;
@@ -127,6 +151,7 @@ export class LiveHub implements OnModuleDestroy {
   }
 
   onModuleDestroy() {
+    this.unsubscribe?.();
     clearInterval(this.timer);
     for (const c of this.clients) c.ws.terminate();
     this.wss.close();
