@@ -797,8 +797,10 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
       }
       // A two-syllable name may have its first syllable misheard ("trả lý ơi", "rửa lý ơi")
       // when the second one and a clear call ("ơi") follow: nobody says "X lý ơi" otherwise.
-      // The second syllable may be heard with another vowel ("cả lê ơi"): "li" also matches "le".
-      const second = (token: string | undefined) => token === wake[1] || (wake[1] === 'li' && token === 'le');
+      // The second syllable may be heard with another vowel ("cả lê ơi") or as "lời"/"lợi"/"lơ"
+      // (live: "Trợ lý ơi" -> "trả lời ơi"): "li" also matches "le", "loi" and "lo".
+      const second = (token: string | undefined) => token === wake[1] ||
+        (wake[1] === 'li' && ['le', 'loi', 'lo'].includes(token ?? ''));
       const fuzzy = (at: number, callAt: number) => wake.length === 2 && at >= 0 && second(norm[at + 1]) &&
         strongCall.has(norm[callAt] ?? '') && /^[a-z]{1,6}$/.test(norm[at] ?? '');
       const exact = (at: number) => at >= 0 && wake.every((token, k) => norm[at + k] === token);

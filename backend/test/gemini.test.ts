@@ -349,6 +349,10 @@ test('assistant name is recognised at the start or end and removed from the requ
     assert.deepEqual(ai.stripWakeWord('đã nghe được nhiều chưa trả lý ơi.'), { found: true, request: 'đã nghe được nhiều chưa' });
     assert.deepEqual(ai.stripWakeWord('trợ ly ơi.'), { found: true, request: '' });
     assert.deepEqual(ai.stripWakeWord('cả lê ơi một phần một cũng mấy.'), { found: true, request: 'một phần một cũng mấy.' });
+    // Live: "Trợ lý ơi" heard as "trả lời ơi".
+    assert.deepEqual(ai.stripWakeWord('trả lời ơi.'), { found: true, request: '' });
+    assert.deepEqual(ai.stripWakeWord('trả lời ơi mấy giờ rồi.'), { found: true, request: 'mấy giờ rồi.' });
+    assert.equal(ai.stripWakeWord('trả lời đi em').found, false, 'without "ơi" it is an ordinary request');
     // Without a clear call a misheard first syllable is not enough.
     assert.equal(ai.stripWakeWord('xử lý xong rồi').found, false);
     assert.equal(ai.stripWakeWord('quản lý nói gì').found, false);
