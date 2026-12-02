@@ -1,0 +1,7 @@
+.alert-list { list-style: none; margin: 0; padding: 0; }
+.alert-card { border-left: 4px solid var(--warn); }
+.alert-card[data-kind="offline"] { border-left-color: var(--off); }
+.alert-card p, .alert-row p { margin: 0; overflow-wrap: anywhere; }
+.alert-head { flex-wrap: wrap; gap: 8px; align-items: center; }
+.alert-history > li { padding: 12px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; }
+.alert-history > li:first-child { border-top: 0; padding-top: 0; }

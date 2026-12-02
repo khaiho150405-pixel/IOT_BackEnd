@@ -1,4 +1,6 @@
 import type { FeatureRoute } from '../../app/featureTypes';
+import { AlertsPage } from './AlertsPage';
 
-/** Stub from NF. The package that owns this feature adds its routes here. */
-export const routes: FeatureRoute[] = [];
+export const routes: FeatureRoute[] = [
+  { path: '/canh-bao', element: <AlertsPage />, requiresLogin: true },
+];
