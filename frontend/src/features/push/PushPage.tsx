@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useHttp, useSession } from '../../api/services';
 import { ApiError } from '../../api/errors';
 import { Button, LinkButton, StatusBadge, formatDateTime } from '../../ui';
@@ -23,13 +23,12 @@ const SUPPORT_TEXT: Record<Exclude<PushSupport, 'ok'>, string> = {
 /** PS: "Bật thông báo" cho điện thoại này. Bị từ chối hoặc không hỗ trợ thì hộp cảnh báo trong app vẫn dùng được. */
 export function PushPage() {
   const http = useHttp();
-  const { signedIn } = useSession();
+  const { signedIn, session } = useSession();
   const [support] = useState<PushSupport>(() => pushSupport(browserPushEnv()));
   const [permission, setPermission] = useState(permissionNow);
   const [phase, setPhase] = useState<Phase>('checking');
   const [view, setView] = useState<SubscriptionView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const wasSignedIn = useRef(signedIn);
 
   // State on the server of the id this browser remembers (a logout or a 410 may have removed it).
   useEffect(() => {
@@ -49,14 +48,15 @@ export function PushPage() {
   }, [http, support]);
 
   // Logout while this page is open: the server already removed the subscription; drop the browser's too.
+  // Runs when signedIn changes and on unmount (the route needs a sign-in, so a logout usually unmounts this page).
   useEffect(() => {
-    if (wasSignedIn.current && !signedIn) {
+    const dropBrowserSubscription = () => {
       saveSubscriptionId(null);
       void readyRegistration(1000).then(registration => registration?.pushManager.getSubscription())
         .then(subscription => subscription?.unsubscribe()).catch(() => undefined);
-    }
-    wasSignedIn.current = signedIn;
-  }, [signedIn]);
+    };
+    return () => { if (signedIn && !session.getState().user) dropBrowserSubscription(); };
+  }, [signedIn, session]);
 
   const enable = useCallback(async () => {
     setError(null);

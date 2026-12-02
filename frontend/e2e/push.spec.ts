@@ -38,6 +38,9 @@ async function fakePushManager(context: BrowserContext, phone: Subscriber) {
       getKey: () => null, toJSON: () => subscription,
       unsubscribe: async () => { state.pushUnsubscribed += 1; current = null; return true; },
     } as unknown as PushSubscription;
+    // Headless Chromium (headless shell) always reports notifications as denied: play the "Cho phép" answer.
+    Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' });
+    Notification.requestPermission = async () => 'granted';
     PushManager.prototype.subscribe = async () => { current = fake; return fake; };
     PushManager.prototype.getSubscription = async () => current;
   }, phone.json());
@@ -153,7 +156,7 @@ test.describe('Web Push', () => {
     expect((await page.request.get(`/api/push/subscriptions/${id}`, { headers: { Authorization: `Bearer ${token}` } })).status()).toBe(200);
 
     await page.getByTestId('logout').click();
-    await expect(page.getByRole('link', { name: 'Đăng nhập', exact: true })).toBeVisible();
+    await expect(page.getByRole('banner').getByRole('link', { name: 'Đăng nhập', exact: true })).toBeVisible();
     await expect.poll(() => page.evaluate(() => (window as unknown as { pushUnsubscribed: number }).pushUnsubscribed)).toBe(1);
     expect((await page.request.get(`/api/push/subscriptions/${id}`, { headers: { Authorization: `Bearer ${token}` } })).status()).toBe(404);
     expect(await page.evaluate(() => localStorage.getItem('aiot-push-id'))).toBeNull();
