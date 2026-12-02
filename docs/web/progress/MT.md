@@ -16,3 +16,16 @@ Nhánh `web/mt` (tách từ `feature/web-app`).
 ## Lệnh chạy lại
 - `npm --prefix backend test`, `npm --prefix frontend test`.
 - E2E (lấy khóa `F:/HK1_Nam04/IOT/.e2e.lock`, chỉ gỡ khóa của mình): `npm --prefix frontend run build`, rồi trong `frontend/` chạy `npx playwright test --project=390`.
+
+## Trạng thái khi TẠM DỪNG (theo lệnh chủ)
+- **Xanh:**
+  - typecheck và lint (backend, frontend);
+  - unit backend 151/151, unit frontend 80/80;
+  - e2e môi trường 2/2 ở 390. Lượt e2e đầy đủ trước: 15/15.
+- **Lượt e2e đầy đủ cuối: 14/15.** `security.spec.ts` "đăng xuất xóa màn hình…" đỏ một lần ở dòng 30. Đây là race của test (gói BM), không phải lỗi của MT: giao diện xóa phiên ngay, còn cookie chỉ bị xóa khi phản hồi `web/logout` về. Sửa: thay `expect(...).toBe(false)` bằng `await expect.poll(async () => (await context.cookies()).some(c => c.name === '__Secure-aiot_rt')).toBe(false)`.
+- **Bước kế:**
+  1. Sửa race ở trên (cần điều phối cho sửa `security.spec.ts`).
+  2. Chạy lại e2e 390 đầy đủ.
+  3. Rebase `feature/web-app` mới nhất.
+  4. Báo worker_done.
+- **Sự cố khóa:** MT đã lỡ xóa khóa e2e của worker khác (lệnh dọn chạy dù `mkdir` thất bại), rồi dựng lại ngay; worker kia đã lấy lại khóa bình thường. Script e2e của MT nay chỉ gỡ khóa sau khi chính nó lấy được.
