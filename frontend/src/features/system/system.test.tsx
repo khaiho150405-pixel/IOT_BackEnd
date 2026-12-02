@@ -102,7 +102,7 @@ describe('SystemPage', () => {
   });
 
   it('saves the settings with the version seen, then shows what the server now applies', async () => {
-    let sent: any;
+    let sent: unknown;
     const saved = settings({ version: 1, saved: true, updatedAt: AT,
       values: { ...settings().values, wakeNames: ['Bông', 'trợ lý'], provider: 'gemini', voice: 'Kore', asrMinConfidence: 0.7 },
       effective: { provider: 'none', label: 'Không có', reason: 'Gemini không dùng được vì máy chủ chưa có khóa.', gemini: { keyConfigured: false, usable: false, reason: 'x' } } });
