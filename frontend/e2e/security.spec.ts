@@ -27,7 +27,8 @@ test.describe('phiên web', () => {
     await page.getByTestId('logout').click();
     await expect(page.getByTestId('logout')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Đăng nhập', exact: true }).first()).toBeVisible();
-    expect((await context.cookies()).some(c => c.name === '__Secure-aiot_rt')).toBe(false);
+    // The UI clears at once; the cookie goes when the logout response arrives.
+    await expect.poll(async () => (await context.cookies()).some(c => c.name === '__Secure-aiot_rt')).toBe(false);
 
     await page.reload();
     await expect(page.getByTestId('conn-server')).toHaveAttribute('data-state', 'online');
