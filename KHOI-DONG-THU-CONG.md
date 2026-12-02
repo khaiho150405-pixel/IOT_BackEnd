@@ -13,6 +13,26 @@ Cài đặt máy mới: xem [README.md](README.md), mục 1. Hệ thống gồm 
 
 Bấm đúp `Khoi-dong-AIoT.bat` trong `E:\AIoT\Code`. Cửa sổ tự bật Ollama, backend (3100) và đường hầm Internet, tự chạy lại khi lỗi, và in địa chỉ dashboard khi sẵn sàng. Giữ cửa sổ mở trong lúc dùng. Tắt: đóng cửa sổ, `Ctrl+C`, hoặc bấm đúp `Tat-AIoT.bat`. Hệ thống không tự chạy khi bật máy.
 
+## Cập nhật lên bản web app mới (làm một lần sau mỗi lần lấy code mới)
+
+`Khoi-dong-AIoT.bat` chỉ chạy bản đã build (`backend\dist`), **không tự build**. Sau khi lấy code mới:
+
+```powershell
+# 1. Tắt hệ thống: bấm đúp Tat-AIoT.bat (hoặc đóng cửa sổ Khoi-dong-AIoT.bat)
+# 2. Sao lưu dữ liệu (backend phải đang tắt)
+cd E:\AIoT\Code
+Copy-Item backend\data\aiot.sqlite backend\data\aiot.sqlite.truoc-web-app
+# 3. Cài thư viện mới cho cả hai phía
+cd E:\AIoT\Code\backend;  npm.cmd install
+cd E:\AIoT\Code\frontend; npm.cmd install
+# 4. Build frontend (vào backend\public\app) rồi backend (vào backend\dist)
+cd E:\AIoT\Code;           npm.cmd run build
+```
+
+Sau đó bấm đúp `Khoi-dong-AIoT.bat`. Lần đầu chạy bản mới, log backend có `[DB] Backup before upgrade: ...aiot.sqlite.bak-<giờ>` (backend tự sao lưu thêm một bản trước khi nâng cấp database) và `WEB_APP_ROOT=app`. Mở `http://localhost:3100/` sẽ vào app mới ở `/app/`; thấy lỗi 503 ở `/app/` là chưa chạy bước 4.
+
+Quay lui về dashboard cũ: thêm `WEB_APP_ROOT=legacy` vào `backend\.env` rồi khởi động lại; bỏ dòng đó (hoặc đặt `app`) để trở lại. Chi tiết vận hành (LAN không Internet, tunnel, PWA, Push, các trạng thái "Chưa gửi"/"Chưa xác nhận"): `docs/web/OPERATIONS.md`.
+
 ## Cách 1 – Một lệnh (chỉ backend, không có đường hầm)
 
 Mở PowerShell tại `E:\AIoT\Code`:
@@ -37,7 +57,7 @@ Kiểm tra: `curl http://127.0.0.1:11434/api/tags` phải liệt kê `qwen2.5:3b
 
 ```powershell
 cd E:\AIoT\Code\backend
-npm.cmd run build      # chỉ cần sau khi sửa code
+npm.cmd run build      # chỉ cần sau khi sửa code (bản web app: build cả frontend, xem mục "Cập nhật lên bản web app mới")
 npm.cmd start
 ```
 
@@ -56,8 +76,8 @@ Local LLM ready; kept loaded for the demo.
 **Bước 4. Kiểm tra**
 
 - `http://localhost:3100/health` → `{"status":"ok",...}`
-- `http://localhost:3100/dashboard` → chưa đăng nhập vẫn thấy ESP32 online, nhiệt độ/độ ẩm, trạng thái đèn; đăng nhập để bật/tắt LED và chat AI (lần đầu: tạo **tài khoản đầu tiên**, chỉ làm được trên máy này; sau đó tài khoản nào cũng tạo thêm được tài khoản)
-- Điện thoại cùng mạng: `http://<IP laptop>:3100/mobile`
+- `http://localhost:3100/` → chuyển tới app mới `/app/` (với `WEB_APP_ROOT=legacy`: `/dashboard` là trang cũ); chưa đăng nhập vẫn thấy ESP32 online, nhiệt độ/độ ẩm, trạng thái đèn; đăng nhập để bật/tắt LED và chat AI (lần đầu: tạo **tài khoản đầu tiên**, chỉ làm được trên máy này; sau đó tài khoản nào cũng tạo thêm được tài khoản)
+- Điện thoại cùng mạng: `https://aiot.local:3443/` (cài CA qua `http://<IP laptop>:3100/trust` trước)
 
 ## Dừng hệ thống
 

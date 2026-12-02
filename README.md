@@ -190,6 +190,16 @@ Cấp nguồn ESP32: log hiện `Device hello accepted: <MAC>`, OLED hiện `Lis
 
 Trên điện thoại cùng mạng: xem mục **Dùng trên điện thoại** bên dưới.
 
+## Web app (`/app/`)
+
+Giao diện mới cho chủ và khách, thay `dashboard.html`/`mobile.html` (vẫn giữ để quay lui). Mở `http://localhost:3100/` trên laptop hoặc `https://aiot.local:3443/` trên điện thoại; `/`, `/dashboard`, `/mobile` tự chuyển tới `/app/`.
+
+- **Có gì:** Phòng (cảm biến, đèn có xác nhận ACK, nhạc, lệnh gõ), Lịch (hẹn giờ, lịch đèn), Lịch sử (biểu đồ 24h/7d, CSV, hội thoại), Thêm (cảnh báo, luật tự động, hệ thống và cài đặt trợ lý, Push). Khách chỉ xem; mọi thao tác cần đăng nhập. Cài được thành ứng dụng (PWA), chạy được trong LAN không Internet.
+- **Build:** `Khoi-dong-AIoT.bat` không tự build. Sau khi lấy code mới: sao lưu `backend/data/aiot.sqlite`, chạy `npm install` trong `backend` và `frontend`, rồi `npm run build` ở thư mục gốc. Từng lệnh: `KHOI-DONG-THU-CONG.md`, mục "Cập nhật lên bản web app mới".
+- **Quay lui:** `WEB_APP_ROOT=legacy` trong `backend/.env`, khởi động lại.
+- **Kiểm thử:** `npm run check` ở thư mục gốc (lint, typecheck, unit, build, e2e 390 px); `npm run check:full` thêm 360 và 1440 px.
+- **Tài liệu:** vận hành `docs/web/OPERATIONS.md`, checklist phần cứng thật `docs/web/CHECKLIST-CHU.md`, nghiệm thu `docs/web/ACCEPTANCE.md`, rà bảo mật `docs/web/SECURITY-REVIEW.md`, thiết kế `docs/web/SPEC.md` và `docs/web/PLAN.md`.
+
 ## Dùng trên điện thoại (HTTPS, aiot.local, cài thành ứng dụng)
 
 Backend chạy song song hai cổng:
