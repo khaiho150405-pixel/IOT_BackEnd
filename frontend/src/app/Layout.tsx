@@ -33,6 +33,10 @@ export function Layout({ nav }: Props) {
     return first ? [{ ...definition, to: first.path, active: items.some(i => pathMatches(pathname, i.path)) }] : [];
   });
 
+  // Phone: a tab with several screens (Lịch sử: Hội thoại, Môi trường) lists them above the page.
+  const here = nav.find(item => pathMatches(pathname, item.path));
+  const siblings = here && here.tab !== 'more' ? nav.filter(item => item.tab === here.tab) : [];
+
   return (
     <div className="shell">
       <header className="topbar">
@@ -66,6 +70,11 @@ export function Layout({ nav }: Props) {
           </ul>
         </nav>
         <main className="content" id="main">
+          {siblings.length > 1 && (
+            <nav className="subnav" aria-label="Các mục trong tab">
+              {siblings.map(item => <NavLink key={item.path} to={item.path} end={item.path === '/'}>{item.label}</NavLink>)}
+            </nav>
+          )}
           <Outlet />
         </main>
       </div>
