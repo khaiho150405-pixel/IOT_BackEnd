@@ -8,6 +8,7 @@ Nhánh `web/qa`, tách từ `feature/web-app` c485247 (đã có LU; PS chưa mer
 - `docs/web/CHECKLIST-CHU.md`: PLAN mục 9 thành checklist, mỗi bước có "Gửi lại", thêm bước luật và bước thử model thật.
 - `README.md`: mục "Web app (`/app/`)".
 
+- `docs/web/SECURITY-REVIEW.md`: 20 PASS, 1 FAIL Trung bình (log có nội dung hội thoại, có từ trước, chưa sửa vì `xem-giong-noi.ps1` đọc dòng đó; báo Dev), 1 ghi chú Thấp (không có giới hạn tốc độ lệnh REST, như mã gốc), 2 chờ PS. Không có lỗi Chặn/Cao.
+
 ## Đang làm / bước kế
-1. Rà bảo mật bằng đọc → `docs/web/SECURITY-REVIEW.md`.
-2. Chờ Dev báo "PS đã merge" → rebase, `npm run check:full` dưới khóa → `docs/web/ACCEPTANCE.md`.
+1. Chờ Dev báo "PS đã merge" → rebase, `npm run check:full` dưới khóa → `docs/web/ACCEPTANCE.md`.
