@@ -158,7 +158,8 @@ test.describe('Web Push', () => {
     await page.getByTestId('logout').click();
     await expect(page.getByRole('banner').getByRole('link', { name: 'Đăng nhập', exact: true })).toBeVisible();
     await expect.poll(() => page.evaluate(() => (window as unknown as { pushUnsubscribed: number }).pushUnsubscribed)).toBe(1);
-    expect((await page.request.get(`/api/push/subscriptions/${id}`, { headers: { Authorization: `Bearer ${token}` } })).status()).toBe(404);
+    // The page shows the guest view before its logout request reaches the server: wait for that request.
+    await expect.poll(async () => (await page.request.get(`/api/push/subscriptions/${id}`, { headers: { Authorization: `Bearer ${token}` } })).status()).toBe(404);
     expect(await page.evaluate(() => localStorage.getItem('aiot-push-id'))).toBeNull();
 
     // An alert after the logout reaches nobody through this subscription.

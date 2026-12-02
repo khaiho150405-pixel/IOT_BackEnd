@@ -38,6 +38,9 @@ async function openAlerts(page: Page, openGuest: () => Promise<void>, signIn: ()
 const ids = (page: Page, kind: string) =>
   page.locator(`[data-testid^="alert-item-"][data-kind="${kind}"]`).evaluateAll(items => items.map(i => i.getAttribute('data-testid')!));
 
+/** Alerts of this kind not on the list before. Counting rows would miss one once the first page (30) is full. */
+const fresh = async (page: Page, kind: string, before: string[]) => (await ids(page, kind)).filter(id => !before.includes(id)).length;
+
 test.describe('cảnh báo', () => {
   test.beforeAll(async () => { await restartBackend({ TUNNEL_HEARTBEAT_MISSES: '1' }); });
   test.afterAll(async () => { await restartBackend({ TUNNEL_HEARTBEAT_MISSES: '' }); });
@@ -62,7 +65,7 @@ test.describe('cảnh báo', () => {
     // Still too hot for several more reports: still exactly one alert.
     await page.waitForTimeout(6_000);
     await expect(active).toHaveCount(1);
-    expect((await ids(page, 'temperature_high')).length - before.length).toBe(1);
+    expect(await fresh(page, 'temperature_high', before)).toBe(1);
     await noHorizontalScroll(page);
     await bigEnoughTargets(page);
     await expectNoSeriousA11y('cảnh báo');
@@ -81,7 +84,7 @@ test.describe('cảnh báo', () => {
 
     await sim.sensor(36.5, 60);
     await expect(active).toHaveCount(1, { timeout: 20_000 });
-    expect((await ids(page, 'temperature_high')).length - before.length).toBe(2);
+    expect(await fresh(page, 'temperature_high', before)).toBe(2);
     expect(await page.evaluate(() => (window as unknown as { tabMarker?: number }).tabMarker), 'no reload').toBe(1);
     await sim.sensor(27.4, 61);
     await expect(active).toHaveCount(0, { timeout: 15_000 });
@@ -97,7 +100,7 @@ test.describe('cảnh báo', () => {
     await expect(active).toHaveCount(1, { timeout: 45_000 });
     await expect(active).toContainText('ESP32 mất kết nối');
     await page.waitForTimeout(16_000); // another heartbeat period: no second event
-    expect((await ids(page, 'offline')).length - before.length).toBe(1);
+    expect(await fresh(page, 'offline', before)).toBe(1);
 
     await sim.reset(); // the board reconnects (hello)
     await expect(active).toHaveCount(0, { timeout: 15_000 });

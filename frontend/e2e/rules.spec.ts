@@ -108,9 +108,8 @@ test.describe('luật tự động', () => {
     await sim.setDevice(true);
 
     await page.goto('/app/canh-bao');
-    const notice = page.locator('[data-testid^="alert-item-"][data-kind="rule"]').first();
+    const notice = page.locator('[data-testid^="alert-item-"][data-kind="rule"]').filter({ hasText: 'ESP32 phòng ngủ mất kết nối (luật)' }).first();
     await expect(notice).toContainText('Thông báo từ luật');
-    await expect(notice).toContainText('ESP32 phòng ngủ mất kết nối (luật)');
   });
 
   test('đến giờ theo đồng hồ e2e → ESP32 nói; trong thời gian chờ thì bỏ qua có lý do', async ({ page, sim, openGuest, signIn }) => {
@@ -127,6 +126,8 @@ test.describe('luật tự động', () => {
     // The speech result depends on the TTS stub: either spoken, or a failure that says why. Never left running.
     await expect(runs.locator('li').filter({ hasText: 'Đến giờ 07:00' }).locator('[data-state]')).toHaveAttribute('data-state', /^(ok|failed)$/, { timeout: 20_000 });
 
+    // Back to the real clock before the board drops: alerts dated in 2027 would sort above every later one.
+    await clock({ reset: true });
     // Reconnect twice within the 600 s cooldown: the first runs, the second is skipped with the reason.
     await sim.setDevice(false); await sim.setDevice(true);
     await expect(runs.locator('li').filter({ hasText: 'ESP32 kết nối lại' })).toHaveCount(1, { timeout: 15_000 });
