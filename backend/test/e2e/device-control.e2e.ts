@@ -103,6 +103,11 @@ test('e2e DK: diagnostics, LED with idempotency, music play/stop, busy and offli
     assert.equal((await response.json()).code, 'DEVICE_OFFLINE');
   }
   assert.equal((await post('music/stop', {})).status, 404);
-  // The last diagnostics stay visible while the board is offline.
+  // The last diagnostics and the last reading (marked stale) stay visible while the board is offline.
   assert.ok((await mineNow()).sampledAt);
+  assert.equal((await mineNow()).sensor?.stale, true);
+  assert.equal(typeof (await mineNow()).sensor?.temperature, 'number');
+  const offlineGuest = (await (await fetch(`${baseUrl}/api/public/devices`)).json()).devices[0];
+  assert.equal(offlineGuest.connected, false);
+  assert.equal(offlineGuest.sensor?.stale, true);
 });

@@ -86,6 +86,8 @@ export class AiotGateway implements OnModuleDestroy {
   private heartbeat?: NodeJS.Timeout;
   private closing = false;
   private deviceUptime = new Map<string, number>();
+  /** Last valid reading per device, kept after the board goes offline ("Mẫu cuối lúc..."). */
+  private lastSensors = new Map<string, Sensor>();
   private oled = new OledRenderer();
   private music = new MusicLibrary();
   /** Uptime, RSSI and reset reason of every board; DeviceControlService stores what it emits. */
@@ -313,6 +315,7 @@ ${alert.message}`);
       s.sensor = message.valid === true && Number.isFinite(t) && Number.isFinite(h) &&
         t >= -40 && t <= 80 && h >= 0 && h <= 100 ? { temperature: t, humidity: h, receivedAt: Date.now() } : undefined;
       if (s.sensor && s.id) {
+        this.lastSensors.set(s.id, s.sensor);
         this.mqtt?.publishSensor(s.id!, s.sensor);
         this.monitor?.record(s.id, s.sensor.temperature, s.sensor.humidity, s.sensor.receivedAt);
       }
@@ -351,6 +354,11 @@ ${alert.message}`);
   getFirstOnlineDeviceId(): string | undefined {
     const session = [...this.sessions].find(s => s.id && s.ws.readyState === WebSocket.OPEN);
     return session?.id;
+  }
+
+  /** The last valid reading of a device that is not connected now (never used while it is online). */
+  lastSensor(deviceId: string): Sensor | undefined {
+    return this.lastSensors.get(deviceId);
   }
 
   dashboardDevices() {
