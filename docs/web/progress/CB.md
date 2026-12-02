@@ -40,7 +40,7 @@ Nhánh `web/cb`, rebase trên `feature/web-app` 3fd6db0 (đã có NB, NF, BM, DK
   - board ngừng heartbeat (`freeze`) tạo đúng 1 cảnh báo offline, chờ thêm một chu kỳ heartbeat vẫn chỉ 1;
   - tab đang mở nhận mọi thay đổi qua live, không tải lại trang;
   - bố cục và axe.
-- **`npm run check` trước rebase:** XANH (unit backend 174/174, unit frontend 118/118, e2e backend xanh, e2e 390 36/36). Kết quả sau rebase ghi ở cuối.
+- **`npm run check` gốc sau rebase lên 3fd6db0:** XANH. Unit backend 181/181, unit frontend 127/127, e2e backend 4/4, e2e 390 43/43 (gồm 3 ca cảnh báo).
 - Ảnh 390: `frontend/e2e-screenshots/390-canh-bao.png` (git bỏ qua).
 
 ## Lệch PLAN / ghi chú
