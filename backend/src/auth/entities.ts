@@ -38,6 +38,8 @@ export interface RefreshToken {
   createdAt: Date;
   revokedAt: Date | null;
   userAgent: string;
+  /** One sign-in = one family: rotation keeps it, logout or token reuse revokes it whole. null = older row (its own family). */
+  familyId: string | null;
 }
 export interface AuditLog {
   id: string;
@@ -117,7 +119,9 @@ export function authEntities(postgres: boolean) {
         expiresAt: { type: date }, createdAt: { type: date },
         revokedAt: { type: date, nullable: true },
         userAgent: { type: String, length: 200, default: '' },
+        familyId: { type: String, length: 64, nullable: true },
       },
+      indices: [{ columns: ['familyId'] }],
     }),
     new EntitySchema<AuditLog>({
       name: 'AuditLog', tableName: 'aiot_audit_logs',

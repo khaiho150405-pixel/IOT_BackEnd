@@ -35,6 +35,7 @@ export interface AccessClaims {
   sub: string;      // user id
   role: string;
   tv: number;       // token version
+  sid?: string;     // sign-in (refresh token family); absent in tokens issued before sessions had families
   iat: number;
   exp: number;
 }
