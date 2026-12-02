@@ -4,7 +4,26 @@ Bằng chứng cho từng ca SPEC 8, Mức 1 và Mức 2. Phần không tự đ�
 
 Mọi kiểm thử tự động chạy trên laptop phát triển với backend giả lập (`backend/scripts/e2e-server.mjs`: cổng ngẫu nhiên, ESP32 giả lập theo đúng giao thức firmware, Ollama và voice bridge giả). Không có board, điện thoại, model hay tunnel thật.
 
-## Lần chạy tổng
+## Lần chạy cuối: `npm run check:full` trọn bộ, XANH
+
+`feature/web-app` = `web/qa` f3949e0 (đủ Mức 1, Mức 2, QA). Một lần chạy, không ngắt, dưới khóa e2e, Playwright một worker, Chromium 159.0.8154.6. Bắt đầu 2026-12-02 22:58:06 UTC, xong 23:21:47 UTC (23 phút 41 giây).
+
+| Bước | Kết quả | Thời gian |
+|---|---|---|
+| lint backend | Xanh | 14,2 s |
+| lint frontend | Xanh | 17,4 s |
+| typecheck backend | Xanh | 19,6 s |
+| typecheck frontend | Xanh | 18,7 s |
+| unit backend | 216/216 | 80,4 s |
+| unit frontend | 151/151 (17 tệp) | 25,6 s |
+| build frontend, build backend | Xanh | 21,0 s, 22,2 s |
+| check:public | Xanh | 0,3 s |
+| e2e backend | 4/4 | 185,0 s |
+| e2e frontend 360/390/1440 (58 ca mỗi kích thước, 174 lượt) | **170 đạt, 0 hỏng**, 4 bỏ qua có chủ ý (đo độ trễ và phát hiện offline chỉ chạy ở 390) | 1013,0 s (16,8 phút) |
+
+Không spec nào đỏ; không cần sửa thêm. Các lần chạy trước (bên dưới) giữ lại làm lịch sử.
+
+## Các lần chạy trước
 
 Nhánh `web/qa`, rebase trên `feature/web-app` 162150e (đã có PS, toàn bộ Mức 1 và Mức 2). Chromium 159.0.8154.6 (Playwright), một worker, dưới khóa e2e.
 

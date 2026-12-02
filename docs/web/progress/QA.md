@@ -15,7 +15,7 @@ Nhánh `web/qa`, rebase trên `feature/web-app` 162150e (đã có PS, toàn bộ
 - `check:full` lần 1: lint, typecheck, unit backend 216/216, unit frontend 151/151, build, check:public, e2e backend 4/4 xanh; e2e frontend 164 đạt, 4 bỏ qua có chủ ý, 6 hỏng (lỗi test, đã sửa).
 - Chạy lại cả ba kích thước bị Claude Code dừng vì thiếu RAM; chạy theo nhóm ba spec đã sửa: 33/33.
 
-## Còn lại
-- Lần kiểm tích hợp sau merge nên chạy lại `npm run check:full` khi máy rảnh RAM.
+## Còn lại (sau lần chạy cuối check:full trọn bộ XANH, 170/174 đạt + 4 bỏ qua có chủ ý)
+- (Đã làm: check:full trọn bộ xanh trên f3949e0, 23 phút 41 giây.)
 - Checklist chủ (`CHECKLIST-CHU.md`), gồm thử nhanh với model thật.
 - Khuyến nghị: cờ `LOG_CONVERSATION` (SECURITY-REVIEW L1).
