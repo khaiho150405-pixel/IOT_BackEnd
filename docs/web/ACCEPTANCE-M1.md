@@ -73,7 +73,7 @@ Bàn phím được giả lập trên điện thoại:
   - Phía backend: test hỏi view công khai mỗi 50 ms, ghi lúc backend kết luận offline.
   - Phía trang: ghi lúc huy hiệu ESP32 chuyển "offline", đọc trong trang ở mỗi khung hình.
 - **Thời gian gateway phát hiện:** heartbeat 15 s. Board trên LAN được phép mất 1 chu kỳ, tức 15–30 s. Peer `127.0.0.1` (đường tunnel, và giả lập trên cùng máy) được phép mất `TUNNEL_HEARTBEAT_MISSES` = 3 chu kỳ, tức 45–60 s.
-- **Kết quả:** _(điền sau lần chạy)_.
+- **Kết quả:** xanh ở 390 trong `npm run check` (test 57,5 s, gồm thời gian gateway chờ heartbeat): UI hiện offline ≤ 1,5 s sau khi backend kết luận. Số đo cụ thể (giây phát hiện, ms tới UI) nằm trong annotation `offline` của test; lần chạy ghi số bị hoãn vì máy thiếu bộ nhớ, chạy lại: `npx playwright test e2e/acceptance/offline.spec.ts --project=390 --reporter=json`.
 
 ## Chế độ phục vụ mặc định
 
@@ -89,4 +89,17 @@ Bàn phím được giả lập trên điện thoại:
 
 ## Chưa xong / lệch PLAN
 
-- _(điền sau lần chạy)_
+- **`npm run check` (390): XANH**. Gồm lint, typecheck, unit backend, unit frontend (130), build, check:public, e2e backend, e2e frontend (46). Có cả ba test `e2e/acceptance/` (luồng nghiệm thu, đo độ trễ, phát hiện offline).
+- **Nghiệm thu ở 3 kích thước:** `flow.spec.ts` xanh ở 360, 390, 1440 (chạy trước khi rebase lên d82011d). Đo độ trễ và phát hiện offline chỉ chạy ở 390, vì số đo không phụ thuộc kích thước màn hình.
+- **Đỏ khi chạy `check:full` (3 kích thước):** `conversations.spec.ts` "10 lượt, khởi động lại backend…" (gói HT) đỏ ở 390 và 1440, xanh ở 360. Sau khi khởi động lại, danh sách hội thoại rỗng.
+  - Tái hiện được: `--project=360 --project=390 e2e/conversations.spec.ts e2e/environment.spec.ts`.
+  - Nghi ngờ, CHƯA xác nhận:
+    - e2e-server khởi động lại bằng `child.kill()`; trên Windows lệnh này dừng ngay, không tắt êm.
+    - sql.js `autoSave` ghi đè cả file mỗi lần có thay đổi. Nếu bị dừng giữa lúc ghi, file SQLite có thể rỗng hoặc dở.
+    - Backend khi đó tạo DB mới và chủ được tạo lại từ biến môi trường, nên đăng nhập vẫn được nhưng mất lượt hội thoại. DB càng lớn (sau fixture môi trường) thì lần ghi càng lâu, càng dễ trúng.
+  - Nếu đúng thì backend thật cũng có thể mất DB khi bị dừng đột ngột. Sửa đúng là ghi ra file tạm rồi đổi tên, qua `autoSaveCallback` trong `backend/src/auth/auth.service.ts`. G1 không được đụng file này, nên báo điều phối.
+  - Bước xác nhận: chạy lại cách tái hiện với log backend; nếu lúc khởi động lại có dòng `[DB] Applied migrations` thì đúng là DB đã bị xóa trắng.
+- **Lệch PLAN:**
+  - Đo độ trễ và offline chỉ chạy ở 390, không chạy ở 3 kích thước.
+  - Đo độ trễ dùng ESP32 giả lập gửi mẫu 650 ms một lần, thay cho chu kỳ 2 s của firmware.
+  - `ledAckAt` nằm trong view của chủ, đẩy theo nhịp live 500 ms, không phải một sự kiện live riêng.
