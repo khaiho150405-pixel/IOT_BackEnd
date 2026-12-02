@@ -243,3 +243,45 @@ test('a running turn keeps the settings it started with; the next turn uses the 
   assert.equal(viaQwen.reply, 'Dạ em nghe rồi đại ca.');
   assert.equal(ollama.calls.length, calls + 1);
 });
+
+test('after a restart the next voice turn uses the saved name, ASR threshold and voice', async t => {
+  cleanEnv(t);
+  const dir = mkdtempSync(join(tmpdir(), 'aiot-ai-restart-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // Bridge that hears "Bông ơi bật đèn" at 0.7 and records the voice asked for.
+  const voices: (string | undefined)[] = [];
+  const bridge = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    if (req.url === '/transcribe') { res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ text: 'Bông ơi bật đèn', confidence: 0.7, language: 'vi' })); return; }
+    if (req.url === '/synthesize') { voices.push(JSON.parse(Buffer.concat(chunks).toString('utf8')).voice); res.writeHead(200, { 'x-tts-engine': 'edge' }).end(Buffer.alloc(640)); return; }
+    res.writeHead(404).end();
+  });
+  bridge.listen(0, '127.0.0.1'); await once(bridge, 'listening');
+  t.after(() => new Promise<void>(resolve => { bridge.closeAllConnections(); bridge.close(() => resolve()); }));
+  Object.assign(process.env, { AUTH_DB_FILE: join(dir, 'aiot.sqlite'), AI_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:9',
+    LOCAL_VOICE_BRIDGE_URL: `http://127.0.0.1:${(bridge.address() as AddressInfo).port}`, LOCAL_ASR_ENGINE: 'whisper' });
+
+  const open = async () => {
+    const auth = new AuthService();
+    await auth.ready();
+    const ai = new AiotService();
+    const settings = new AssistantSettingsService(new DatabaseService(auth), ai, new LiveEvents(), new ServiceProbes());
+    await settings.onModuleInit();
+    return { auth, ai, settings };
+  };
+  const first = await open();
+  await first.settings.update({ version: 0, wakeNames: ['Bông'], voice: 'vi-VN-NamMinhNeural', asrMinConfidence: 0.8 });
+  await first.auth.onModuleDestroy();
+
+  const { auth, ai } = await open();
+  t.after(() => auth.onModuleDestroy());
+  const signal = AbortSignal.timeout(5000);
+  // 0.7 is above the default (0.45) but below the saved 0.8: the turn asks again instead of guessing.
+  const unclear = await ai.analyze(Buffer.alloc(3200), undefined, [], [], signal, false, { wakeRequired: true });
+  assert.equal(unclear.transcript, 'bật đèn', 'the saved name "Bông" woke the assistant');
+  assert.equal(unclear.reply, 'Dạ em nghe chưa rõ, đại ca nói lại giúp em nhé.');
+  assert.equal(unclear.action, undefined);
+  await ai.speak('Bông nghe đây', signal);
+  assert.deepEqual(voices, ['vi-VN-NamMinhNeural'], 'speech asks the bridge for the saved voice');
+});
