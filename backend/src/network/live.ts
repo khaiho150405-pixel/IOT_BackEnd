@@ -36,7 +36,8 @@ interface LiveClient {
 export class LiveHub implements OnModuleDestroy {
   // A foreign Origin (another site opening our socket in the visitor's browser) gets 403 at the upgrade.
   private wss = new WebSocketServer({ noServer: true, maxPayload: 8192, perMessageDeflate: false,
-    verifyClient: ({ req }: { req: IncomingMessage }) => isAllowedWsOrigin(req) });
+    verifyClient: ({ req }: { req: IncomingMessage }, done: (ok: boolean, code?: number, message?: string) => void) =>
+      isAllowedWsOrigin(req) ? done(true) : done(false, 403, 'Forbidden origin') });
   private clients = new Set<LiveClient>();
   private timer?: NodeJS.Timeout;
   private readonly maxClients = Number(process.env.LIVE_MAX_CLIENTS || 50);
