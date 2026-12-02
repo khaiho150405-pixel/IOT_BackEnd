@@ -3,10 +3,11 @@ import { Server } from 'node:http';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { WebSocket, WebSocketServer, RawData } from 'ws';
-import { AiotService, Sensor, DecisionValue, TurnOptions, wakeWordEnabled } from './aiot.service';
+import { AiotService, Sensor, DecisionValue, TurnOptions, TurnTiming, wakeWordEnabled } from './aiot.service';
 import { LedStyle, spokenDuration, temperatureColor } from './skills';
 import { DueEvent, TimerEntry } from './timers';
 import { HistoryStore } from './history';
+import type { ChatOutcome } from './entities/chat-log.entity';
 import { applySpeakerVolume, decodeImaAdpcm, HighPassFilter, UtteranceDetector } from './audio';
 import { OledRenderer } from './display';
 import { MusicLibrary } from './music';
@@ -563,6 +564,8 @@ ${alert.message}`);
 
   submitDashboardText(deviceId: string, text: string): Promise<{
     transcript: string; reply: string; language: string; intent: DecisionValue['intent'];
+    /** The saved turn (GET /api/devices/:id/conversations), for the link under the answer. */
+    conversationId: string | null;
   }> {
     const session = [...this.sessions].find(s => s.id === deviceId && s.ws.readyState === WebSocket.OPEN);
     if (!session) throw new Error('DEVICE_OFFLINE');
@@ -574,19 +577,19 @@ ${alert.message}`);
     session.detector.reset();
     return new Promise((resolve, reject) => {
       let reported = false;
-      const report = (decision?: DecisionValue) => {
+      const report = (decision?: DecisionValue, conversationId?: string) => {
         if (reported) return;
         reported = true;
         if (!decision) { reject(new Error('TURN_FAILED')); return; }
         resolve({ transcript: decision.transcript, reply: decision.reply,
-          language: decision.language, intent: decision.intent });
+          language: decision.language, intent: decision.intent, conversationId: conversationId ?? null });
       };
       void this.processTurn(session, { text: text.trim() }, report).catch(() => report());
     });
   }
 
   private async processTurn(s: Session, input: Buffer | { text: string },
-    onReady?: (decision?: DecisionValue) => void, requireWake = false): Promise<DecisionValue | undefined> {
+    onReady?: (decision?: DecisionValue, conversationId?: string) => void, requireWake = false): Promise<DecisionValue | undefined> {
     const controller = new AbortController();
     s.controller = controller;
     const signal = controller.signal;
@@ -594,6 +597,13 @@ ${alert.message}`);
     let deadlineExpired = false, textDelivered = false, readyReported = false;
     let readyReply: DecisionValue | undefined;
     let recoveryController: AbortController | undefined;
+    // Conversation log (package HT): source, provider, outcome and per-stage times (SPEC 6),
+    // all counted from `started` = end of capture or command received.
+    const source = Buffer.isBuffer(input) ? 'mic' as const : 'keyboard' as const;
+    const timing: TurnTiming = {};
+    let decided: DecisionValue | undefined, turnId: string | undefined, outcome: ChatOutcome = 'ok';
+    let ttsMs: number | null = null, firstAudioMs: number | null = null, saved: Promise<unknown> | undefined;
+    const since = () => Math.round(performance.now() - started);
     const deliverText = () => {
       if (!readyReply || textDelivered) return;
       this.send(s, { type: 'transcript', text: readyReply.transcript, language: readyReply.language });
@@ -602,7 +612,7 @@ ${alert.message}`);
       if (s.id && readyReply) this.mqtt?.publishChat(s.id, readyReply);
       textDelivered = true;
       readyReported = true;
-      onReady?.(readyReply);
+      onReady?.(readyReply, turnId);
       // The deadline is for the first user-visible result. Once the OLED/chat has
       // the confirmed answer, give TTS its own bounded window instead of aborting it.
       clearTimeout(deadline);
@@ -613,11 +623,14 @@ ${alert.message}`);
       deadlineExpired = true; controller.abort(new Error('Response deadline exceeded'));
     }, responseTimeout);
     const firstAudio = () => {
+      if (firstAudioMs === null) firstAudioMs = since();
       clearTimeout(deadline);
       console.log(`Voice latency: audio=${Math.round(performance.now() - started)}ms device=${s.id}`);
     };
     try {
       const options: TurnOptions = { deviceId: s.id, wakeRequired: requireWake && this.wakeRequired() };
+      // Not enumerable: the options keep their old shape for logs and existing tests.
+      Object.defineProperty(options, 'timing', { value: timing, enumerable: false });
       this.send(s, { type: 'status', state: 'thinking' });
       // With the wake word on, most captures are room talk that will be ignored: keep the screen quiet.
       if (!options.wakeRequired) this.show(s, 'Đang nghe, đại ca...');
@@ -632,6 +645,7 @@ ${alert.message}`);
       const decision = await this.wait(analysis, analysisSignal);
       signal.throwIfAborted();
       if (decision.intent === 'ignore') return;
+      decided = decision;
       console.log(`[AI Decision] Transcript: "${decision.transcript}" | Intent: "${decision.intent}" | Reply: "${decision.reply}"`);
       if (process.env.DEMO_FAST_CONFIRMATIONS === 'true') {
         if (decision.intent === 'led_on') decision.reply = 'Em đã bật đèn, đại ca.';
@@ -646,8 +660,11 @@ ${alert.message}`);
         }
       }
       // Generate speech while waiting for the device ACK. Only deliver after ACK.
+      // TTS runs in parallel with the LED ACK: its time is recorded on its own, never added to the others.
+      const ttsStarted = performance.now();
       const speechWork = this.ai.speak(decision.reply, signal, decision.language).then(
-        value => ({ value, error: undefined }), error => ({ value: undefined, error }));
+        value => ({ value, error: undefined, ms: Math.round(performance.now() - ttsStarted) }),
+        error => ({ value: undefined, error, ms: null }));
       let music: Buffer | undefined;
       if (decision.intent === 'led_on' || decision.intent === 'led_off') {
         await this.command(s, decision.intent === 'led_on' ? 'on' : 'off', signal);
@@ -662,8 +679,11 @@ ${alert.message}`);
       else if (decision.intent === 'music_stop') this.send(s, { type: 'audio_stop' });
       signal.throwIfAborted();
       readyReply = decision;
-      void this.history.add(s.id!, decision.transcript, decision.reply, decision.intent)
-        .catch(() => console.error('History write failed; response still delivered'));
+      turnId = randomUUID();
+      saved = this.history.add(s.id!, decision.transcript, decision.reply, decision.intent, {
+        id: turnId, source, provider: timing.provider ?? null, outcome: 'ok',
+        asrMs: timing.asrMs ?? null, llmMs: timing.llmMs ?? null, totalMs: since(),
+      }).catch(() => console.error('History write failed; response still delivered'));
       this.send(s, { type: 'status', state: 'thinking' });
       // Show the confirmed result now; either Gemini audio or prepared speech follows quickly.
       deliverText();
@@ -673,12 +693,15 @@ ${alert.message}`);
         const localTtsWait = Number.isFinite(configuredLocalTtsWait) ?
           Math.min(30000, Math.max(2200, configuredLocalTtsWait)) : 22000;
         const speechWait = (process.env.AI_PROVIDER || 'ollama').toLowerCase() === 'ollama' ? localTtsWait : 2200;
-        speech = await this.wait(speechWork, AbortSignal.any([signal, AbortSignal.timeout(speechWait)]));
-        if (speech.error) throw speech.error;
+        const spoken = await this.wait(speechWork, AbortSignal.any([signal, AbortSignal.timeout(speechWait)]));
+        speech = spoken;
+        if (spoken.error) throw spoken.error;
+        ttsMs = spoken.ms;
       } catch (error) {
         if (signal.aborted) throw error;
         console.warn(`TTS slow/failed: ${(error as Error).message}`);
         this.send(s, { type: 'notice', code: 'tts_fallback' });
+        outcome = 'tts_fallback';
         try {
           const fallbackPhrase = /^en/i.test(decision.language) ?
             'Yes boss, I am right here.' : 'Dạ em nghe rõ rồi đại ca.';
@@ -687,6 +710,7 @@ ${alert.message}`);
         } catch (fallbackError) {
           console.warn(`Prepared response voice unavailable: ${(fallbackError as Error).message}`);
           speech = { value: undefined, error: fallbackError };
+          outcome = 'no_voice';
         }
       }
       if (speech.value) await this.stream(s, speech.value, signal, false, firstAudio);
@@ -695,6 +719,16 @@ ${alert.message}`);
         try { await this.stream(s, music, signal, true, firstAudio); } finally { s.musicPlaying = false; }
       }
     } catch (error) {
+      if (turnId) outcome = 'interrupted';
+      // No answer: a typed command, or a spoken one already understood (e.g. LED without ACK), is
+      // still logged as failed. Unanswered room talk is not.
+      else if (s.id && (source === 'keyboard' || decided) && (!signal.aborted || deadlineExpired)) {
+        const late = deadlineExpired || (error as Error).name === 'TimeoutError';
+        void this.history.add(s.id, decided?.transcript ?? (input as { text: string }).text, '', decided?.intent ?? '', {
+          source, provider: timing.provider ?? null, outcome: late ? 'timeout' : 'failed',
+          asrMs: timing.asrMs ?? null, llmMs: timing.llmMs ?? null,
+        }).catch(() => console.error('History write failed'));
+      }
       if ((!signal.aborted || deadlineExpired) && s.ws.readyState === WebSocket.OPEN) {
         const timedOut = deadlineExpired || (error as Error).name === 'TimeoutError';
         console[timedOut ? 'warn' : 'error'](timedOut ? 'Voice turn timed out:' : 'Turn failed:', (error as Error).message);
@@ -719,6 +753,9 @@ ${alert.message}`);
         } catch { s.ws.close(1011, 'delivery failed'); }
       }
     } finally {
+      // After the insert, which runs in the background so it never delays the answer.
+      if (turnId) void saved?.then(() => this.history.finish(turnId!, { outcome, ttsMs, firstAudioMs }))
+        .catch(() => console.error('History update failed'));
       clearTimeout(deadline);
       controller.abort();
       recoveryController?.abort();

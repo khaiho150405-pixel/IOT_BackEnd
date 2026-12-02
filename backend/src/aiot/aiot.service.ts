@@ -29,8 +29,14 @@ export type DecisionValue = z.infer<typeof Decision>;
 const ModelDecision = Decision.omit({ action: true }).extend({
   intent: z.enum(['chat', 'environment', 'led_on', 'led_off', 'music_play', 'music_stop', 'ignore']),
 }).strict();
+/**
+ * What the AI side measured for one turn (package HT). `provider` is the one that actually decided:
+ * "ollama:<model>", "gemini:<model>", "rules" (code), "rules:ollama-failed" (Qwen down, code fallback).
+ * asrMs/llmMs stay unset when not separable (one Gemini call for audio) or not used (code rules).
+ */
+export type TurnTiming = { asrMs?: number; llmMs?: number; provider?: string };
 /** Per-turn context from the gateway. */
-export type TurnOptions = { deviceId?: string; wakeRequired?: boolean };
+export type TurnOptions = { deviceId?: string; wakeRequired?: boolean; timing?: TurnTiming };
 export type Sensor = { temperature: number; humidity: number; receivedAt: number };
 
 export function wakeWordEnabled(): boolean {
@@ -680,6 +686,8 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
     tracks: { id: string; title: string }[], signal: AbortSignal, ledEnabled?: boolean, options: TurnOptions = {}): Promise<DecisionValue> {
     // Spoken arithmetic is answered exactly: qwen2.5:3b got "ba cộng bốn" = 12
     // and "mười trừ ba" = 6 on real (misheard) microphone transcripts.
+    const timing = options.timing;
+    if (timing) timing.provider = 'rules';
     const math = this.spokenArithmetic(input);
     if (math) return math;
     // Timers, LED styles, briefing, time/date and weather are handled in code with real data.
@@ -732,10 +740,12 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
       }
       if (decision.intent === 'chat') decision = { ...decision, reply: this.dropTrailingQuestion(decision.reply) };
       console.log(`[Qwen] ${Date.now() - started} ms intent=${decision.intent} for "${input.trim().slice(0, 80)}"`);
+      if (timing) Object.assign(timing, { provider: `ollama:${this.localModel()}`, llmMs: Date.now() - started });
       return decision;
     } catch (ollamaErr) {
       signal.throwIfAborted();
       console.warn('Ollama analysis failed/slow, using rule-based fallback:', (ollamaErr as Error).message);
+      if (timing) timing.provider = 'rules:ollama-failed';
     }
 
     // Qwen unavailable: clear commands still work through the conservative rules.
@@ -830,7 +840,9 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
     tracks: { id: string; title: string }[], signal: AbortSignal, ledEnabled?: boolean,
     options: TurnOptions = {}): Promise<DecisionValue> {
     if (this.localProvider()) {
+      const asrStarted = Date.now();
       let { text: transcript, confidence, language } = await this.transcribe(pcm, signal);
+      if (options.timing) Object.assign(options.timing, { asrMs: Date.now() - asrStarted, provider: 'rules' });
       if (!transcript) return { transcript: '', language: 'vi', intent: 'ignore', reply: '', trackId: '' };
       if (options.wakeRequired && this.wakeRequired()) {
         const { found, request } = this.stripWakeWord(transcript);
@@ -872,6 +884,8 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
       generationConfig: this.generationConfig(legacy),
     }, signal);
     const decision = this.parseDecision(output, tracks);
+    // One call heard and decided: ASR and LLM cannot be told apart ("Không đo riêng").
+    if (options.timing) options.timing.provider = `gemini:${process.env.GEMINI_MODEL || 'gemini-3.8-flash'}`;
     if (options.wakeRequired && this.wakeRequired() && decision.intent !== 'ignore') {
       const wake = this.stripWakeWord(decision.transcript);
       if (!wake.found) return { ...decision, intent: 'ignore', reply: '' };
@@ -879,7 +893,7 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
         return { ...decision, intent: 'chat', reply: 'Dạ, em nghe đây đại ca.', trackId: '' };
       }
       const skill = await this.skillAnswer(wake.request, tracks, signal, sensor, options);
-      if (skill) return skill;
+      if (skill) { if (options.timing) options.timing.provider = 'rules'; return skill; }
     }
     return decision;
   }
@@ -887,9 +901,10 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
     tracks: { id: string; title: string }[], signal: AbortSignal, ledEnabled?: boolean, options: TurnOptions = {}): Promise<DecisionValue> {
     if (this.localProvider()) return this.analyzeLocalText(input, sensor, history, tracks, signal, ledEnabled, options);
     const skill = await this.skillAnswer(input, tracks, signal, sensor, options);
-    if (skill) return skill;
+    if (skill) { if (options.timing) options.timing.provider = 'rules'; return skill; }
     const fresh = sensor && Date.now() - sensor.receivedAt < 8000 ? sensor : null;
     const legacy = process.env.GEMINI_API_STYLE === 'legacy';
+    const llmStarted = Date.now();
     const output = await this.call(process.env.GEMINI_MODEL || 'gemini-3.8-flash', {
       systemInstruction: { parts: [{ text: this.systemPrompt() }] },
       contents: [{ role: 'user', parts: [{ text: JSON.stringify({
@@ -901,6 +916,7 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
       }) }] }],
       generationConfig: this.generationConfig(legacy),
     }, signal);
+    if (options.timing) Object.assign(options.timing, { provider: `gemini:${process.env.GEMINI_MODEL || 'gemini-3.8-flash'}`, llmMs: Date.now() - llmStarted });
     return this.parseDecision(output, tracks);
   }
   async speak(text: string, signal: AbortSignal, language?: string): Promise<Buffer> {

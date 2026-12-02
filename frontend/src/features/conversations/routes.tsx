@@ -1,4 +1,6 @@
 import type { FeatureRoute } from '../../app/featureTypes';
+import { ConversationsPage } from './ConversationsPage';
 
-/** Stub from NF. The package that owns this feature adds its routes here. */
-export const routes: FeatureRoute[] = [];
+export const routes: FeatureRoute[] = [
+  { path: '/hoi-thoai', element: <ConversationsPage />, requiresLogin: true },
+];

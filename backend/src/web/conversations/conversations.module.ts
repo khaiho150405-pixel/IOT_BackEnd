@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
+import { ConversationsController } from './conversations.controller';
 
-/** Stub do NB tạo; gói HT điền: hội thoại SQLite + độ trễ. Đã đăng ký sẵn trong web/index.ts. */
-@Module({})
+/** HT: conversation log on SQLite with per-stage latency (HistoryStore), read by GET /conversations. */
+@Module({ controllers: [ConversationsController] })
 export class ConversationsModule {}

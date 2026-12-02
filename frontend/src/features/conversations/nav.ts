@@ -1,4 +1,6 @@
 import type { NavItem } from '../../app/featureTypes';
 
-/** Stub from NF. The package that owns this feature adds its menu entries here. */
-export const navItems: NavItem[] = [];
+/** HT: leads the "Lịch sử" tab on phones (Môi trường has order 30). */
+export const navItems: NavItem[] = [
+  { id: 'conversations', label: 'Hội thoại', path: '/hoi-thoai', icon: '✉', tab: 'history', order: 25 },
+];
