@@ -7,6 +7,7 @@ const W = 340, H = 190;
 const PAD = { left: 40, right: 10, top: 12, bottom: 28 };
 const dayTime = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 const hourTime = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false });
+const dayOnly = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit' });
 
 interface Props {
   quantity: Quantity;
@@ -35,7 +36,9 @@ export function Chart({ quantity, points, bucketMinutes, from, to, limits, long 
   const parts = segments(points, bucketMinutes);
   const holes = gaps(points, bucketMinutes, from, to);
   const ticks = [low, (low + high) / 2, high];
-  const timeLabel = (at: number) => (long ? dayTime : hourTime).format(new Date(at));
+  // Both ends carry the date (24 h ago and now share the clock time); the middle label is the hour or the day.
+  const edgeLabel = (at: number) => dayTime.format(new Date(at));
+  const middle = (from + to) / 2;
 
   return (
     <svg className="env-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby={`${id}-t ${id}-d`}
@@ -79,8 +82,9 @@ export function Chart({ quantity, points, bucketMinutes, from, to, limits, long 
           <text x={W - PAD.right} y={y(v) - 3} textAnchor="end" className="env-limit-text">{`ngưỡng ${formatNumber(v, q.unit, q.digits)}`}</text>
         </g>
       ))}
-      <text x={PAD.left} y={H - 8} className="env-axis">{timeLabel(from)}</text>
-      <text x={W - PAD.right} y={H - 8} textAnchor="end" className="env-axis">{timeLabel(to)}</text>
+      <text x={PAD.left} y={H - 8} className="env-axis">{edgeLabel(from)}</text>
+      <text x={x(middle)} y={H - 8} textAnchor="middle" className="env-axis">{(long ? dayOnly : hourTime).format(new Date(middle))}</text>
+      <text x={W - PAD.right} y={H - 8} textAnchor="end" className="env-axis">{edgeLabel(to)}</text>
     </svg>
   );
 }

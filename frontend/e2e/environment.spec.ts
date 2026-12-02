@@ -91,6 +91,7 @@ test.describe('môi trường', () => {
       if (range === '24h') {
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         expect(overflow, 'no sideways scroll').toBeLessThanOrEqual(0);
+        await page.getByTestId('env-summary').evaluate(element => element.scrollIntoView({ block: 'start' }));
         await shot('moi-truong-24h');
       }
     }
