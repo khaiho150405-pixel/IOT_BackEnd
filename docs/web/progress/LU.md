@@ -41,7 +41,7 @@ Nhánh `web/lu`, tách từ `feature/web-app` d82011d (đã có CB). Tạm dừn
 - Lần 1 (trên d82011d): e2e 390 đỏ vì máy hết RAM (Chromium "Target crashed"), không phải lỗi test.
 - Lần 2, sau rebase lên `feature/web-app` 00a9802 (có AI): lint, typecheck, unit backend 206/206, unit frontend 142/142, build, check:public, e2e backend 4/4 xanh; e2e 390: 50 đạt, 1 hỏng là ca luật mốc giờ / thời gian chờ. Lỗi thật: bộ chặn "sự kiện tự gây" áp cho mọi luật trong 10 giây sau khi chạy, nên lần nối lại ngay sau một **thông báo** bị ghi "do chính luật gây ra" thay vì "thời gian chờ". Sửa: chỉ chặn sự kiện online/offline, và chỉ khi hành động chạm board (đèn, nói); thêm ca unit.
 - Lần 3 (e2e sau khi sửa): Claude Code lại dừng tiến trình vì máy thiếu RAM; e2e backend 2/4 (pwa và schedules hỏng sau 0,4–0,7 giây, không có assert nào, trong khi ở lần 2 đều xanh), e2e 390 chưa chạy. Khóa đã tự gỡ.
-- **Còn lại:** chạy `rules.spec.ts` (390) riêng để xác nhận bản sửa, khi máy đủ RAM và khóa rảnh.
+- Lần 4 (theo Dev, chỉ `rules.spec.ts`, 390, `--workers=1`, dưới khóa): **4/4 xanh** (khách cần đăng nhập; mẫu 3 bước + cảm biến → đèn có ACK; ngắt ESP32 → thông báo + đèn lỗi; mốc giờ → nói, thời gian chờ → bỏ qua có lý do). Bộ e2e đầy đủ đã chạy ở lần 2 (390: 50/51, ca hỏng duy nhất là ca luật đã sửa); lần kiểm tích hợp cuối sẽ chạy cả bộ.
 
 ## Lệnh chạy lại
 - `npm --prefix backend test`, `npm --prefix frontend test`.
