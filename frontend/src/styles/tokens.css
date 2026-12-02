@@ -1,0 +1,58 @@
+/* Design tokens. One accent colour on a neutral background; light/dark follow the system. */
+:root {
+  color-scheme: light dark;
+  --font: "Segoe UI", Roboto, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --text: #1a2230;
+  --muted: #4d5a6b;
+  --border: #ced5df;
+
+  --accent: #1d5bcc;
+  --on-accent: #ffffff;
+  --accent-soft: #e4ecfb;
+
+  --ok: #11662f;
+  --ok-soft: #e1f3e8;
+  --warn: #7d4a00;
+  --warn-soft: #fbefd5;
+  --err: #a8201a;
+  --err-soft: #fbe5e3;
+  --off: #4d5a6b;
+  --off-soft: #e6eaf0;
+
+  --radius: 12px;
+  --radius-sm: 8px;
+  --gutter: 16px;
+  --tap: 44px;
+  --tabbar-h: 60px;
+  --sidebar-w: 232px;
+  --shadow: 0 1px 2px rgb(16 24 40 / 8%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #11151b;
+    --surface: #1a2029;
+    --surface-2: #232b36;
+    --text: #e8edf3;
+    --muted: #aab5c3;
+    --border: #364050;
+
+    --accent: #8ab4ff;
+    --on-accent: #0b1a33;
+    --accent-soft: #1f2f4d;
+
+    --ok: #6fd695;
+    --ok-soft: #173424;
+    --warn: #f2b955;
+    --warn-soft: #3a2c10;
+    --err: #ff948b;
+    --err-soft: #3d1b19;
+    --off: #aab5c3;
+    --off-soft: #2a323e;
+    --shadow: none;
+  }
+}
