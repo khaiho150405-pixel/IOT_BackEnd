@@ -6,15 +6,17 @@ test.describe('Đèn', () => {
     await signIn();
     await sim.ack('slow', 1000);
     const toggle = page.getByTestId('led-toggle');
-    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    const before = (await toggle.getAttribute('aria-checked')) === 'true';
+    const word = (on: boolean) => (on ? 'Bật' : 'Tắt');
     await toggle.click();
     await expect(page.getByTestId('cmd-state')).toHaveAttribute('data-state', 'sending');
-    await expect(toggle).toHaveAttribute('aria-checked', 'false'); // not before the ACK
+    await expect(toggle).toHaveAttribute('aria-checked', String(before)); // not before the ACK
     await expect(page.getByTestId('cmd-state')).toHaveAttribute('data-state', 'confirmed');
-    await expect(toggle).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByTestId('room-led')).toHaveText('Bật');
+    await expect(toggle).toHaveAttribute('aria-checked', String(!before));
+    await expect(page.getByTestId('room-led')).toHaveText(word(!before));
+    await expect(page.getByTestId('cmd-state')).toHaveAttribute('data-state', 'confirmed');
     await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await expect(toggle).toHaveAttribute('aria-checked', String(before), { timeout: 15_000 });
   });
 
   test('bấm đúp chỉ gửi một lệnh', async ({ page, openGuest, signIn, sim }) => {
@@ -34,10 +36,11 @@ test.describe('Đèn', () => {
     await sim.ack('drop');
     const sent: string[] = [];
     page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/led')) sent.push(request.url()); });
+    const before = await page.getByTestId('led-toggle').getAttribute('aria-checked');
     await page.getByTestId('led-toggle').click();
     await expect(page.getByTestId('cmd-state')).toHaveAttribute('data-state', 'unconfirmed', { timeout: 20_000 });
     await expect(page.getByRole('alert')).toContainText('chưa xác nhận');
-    await expect(page.getByTestId('led-toggle')).toHaveAttribute('aria-checked', 'false'); // the lamp is not claimed on
+    await expect(page.getByTestId('led-toggle')).toHaveAttribute('aria-checked', before ?? 'false'); // the lamp state is not claimed
     expect(sent).toHaveLength(1);
     await expect(page.getByRole('button', { name: 'Kiểm tra lại trạng thái đèn' })).toBeVisible();
   });

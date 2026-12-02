@@ -13,3 +13,4 @@
 .facts div { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; font-weight: 600; }
+.card.stack > * + * { margin-top: 0; }
