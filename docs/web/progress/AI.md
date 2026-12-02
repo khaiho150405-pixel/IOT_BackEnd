@@ -1,6 +1,6 @@
 # Tiến độ gói AI (giám sát AI + cài đặt trợ lý)
 
-Nhánh `web/ai`, tách từ `feature/web-app` 0b66852, rebase lên `feature/web-app` mới nhất trước khi báo xong.
+Nhánh `web/ai`, tách từ `feature/web-app` 0b66852, đã rebase lên `feature/web-app` d82011d (03/12, không xung đột; `aiot.gateway.ts`, `aiot.service.ts`, `matrix.ts` tự gộp, giữ dòng của cả hai bên).
 
 ## Đã xong
 - **`GET /api/system/metrics`** (`@Require('authenticated')`, `web/system/`):
@@ -21,17 +21,16 @@ Nhánh `web/ai`, tách từ `feature/web-app` 0b66852, rebase lên `feature/web-
   - `aiot.gateway.ts` (+11/−7 dòng, chỉ trong `processTurn` và `wakeRequired`): `processTurn` lấy `this.ai.turnConfig?.()` một lần, gắn vào `options.config` (không liệt kê, như `timing` của HT) và truyền cho mọi lời gọi `speak`; thời gian chờ phân tích/TTS theo bản chụp; `wakeRequired()` hỏi `AiotService` trước.
 - **Màn Hệ thống** `/he-thong` (tab Thêm, cần đăng nhập): trạng thái Ollama, bridge, Gemini (biểu tượng + chữ + lý do + giờ kiểm), nhà cung cấp lượt kế tiếp, số đo có đơn vị và giờ lấy (đọc lại mỗi 5 giây; mất kết nối thì giữ số cuối và ghi giờ), GPU hoặc lý do không có, lượt gần nhất, form cài đặt trợ lý. Lưu qua `useCommand` (PATCH kèm phiên bản và `Idempotency-Key`); lưu xong hiện giá trị máy chủ trả về ("Đang có hiệu lực", phiên bản, giờ lưu); 409 thì tải lại giá trị mới. Giải thích được khi thiếu khóa Gemini, thiếu GPU, thiếu cầu nối giọng nói, và khi cầu nối chưa nhận chọn giọng theo lượt.
 
-## Kiểm thử (đến lúc tạm dừng theo lệnh chủ, 02/12 23:4x)
-- Backend unit đã chạy riêng, xanh: `test/web/system.test.ts` 7/7, `test/web/assistant-settings.test.ts` 6/6, `test/security/*.test.ts` 11/11 (ma trận quyền + kiểm kê route có 3 dòng mới), `gateway.test.ts` + `skills.test.ts` + `gemini.test.ts` 60/60, `test/web/migrations.test.ts` 5/5.
-- Frontend: `npm run lint`, `typecheck` xanh; Vitest `src/features/system` 8/8.
-- E2E `frontend/e2e/system.spec.ts` (project 390, qua khóa `F:/HK1_Nam04/IOT/.e2e.lock`): 4/4 xanh (khách bị chặn; trạng thái bình thường + bố cục + axe + ảnh; tắt Ollama giả rồi bridge giả báo đúng dịch vụ trong ≤ 15 giây, đèn/cảm biến vẫn chạy; đổi cài đặt, khởi động lại backend, lượt nói qua mic chỉ nhận tên gọi mới).
+## Kiểm thử (sau rebase lên d82011d, 03/12 ~04:00)
+- `npm run check` ở gốc (khóa `AIOT_E2E_LOCK`, e2e project 390): **XANH** mọi bước — lint, typecheck, unit backend 195/195, unit frontend 135/135 (14 tệp), build, check:public, e2e backend, e2e frontend 47/47.
+- Test của gói: `test/web/system.test.ts` 7, `test/web/assistant-settings.test.ts` 7 (thêm ca "sau khởi động lại lượt nói dùng đúng tên gọi, ngưỡng tin cậy và giọng đã lưu"), 3 dòng ma trận quyền, Vitest `src/features/system` 8, e2e `frontend/e2e/system.spec.ts` 4/4.
+- Ca SPEC 8 "AI và cài đặt" (phần tự động) đạt: tắt Ollama giả rồi bridge giả → màn Hệ thống báo đúng dịch vụ trong ≤ 15 giây, đèn có ACK và cảm biến vẫn chạy; đổi tên gọi/giọng/provider/ngưỡng, khởi động lại → lượt kế tiếp theo cấu hình đã lưu (e2e: tên gọi + Qwen qua lượt mic thật; unit: ngưỡng và giọng gửi cầu nối); thiếu khóa Gemini, thiếu GPU, thiếu giọng đều có lời giải thích.
+- Lần chạy đầu có 1 lần đỏ ở `gateway.test.ts` "actual NestJS bootstrap…" (quá 15 giây khởi động) do chạy tsc song song làm máy nghẽn; chạy lại không làm gì song song thì xanh. Không liên quan thay đổi của gói.
 - Ảnh 390: `frontend/e2e-screenshots/390-he-thong.png` (git bỏ qua).
-- **Chưa chạy** `npm run check` đầy đủ ở thư mục gốc, chưa rebase, chưa push.
 
 ## Bước tiếp theo
-1. `git fetch private` rồi `git rebase private/feature/web-app` (đã có HG, PW: 3fd6db0; chỉ `backend/test/security/matrix.ts` có thể cần gộp tay vài dòng).
-2. Đặt `NPM_CONFIG_CACHE=F:/npm-cache-aiot`, `PLAYWRIGHT_BROWSERS_PATH=F:/playwright-browsers-aiot`, `AIOT_E2E_LOCK=F:/HK1_Nam04/IOT/.e2e.lock`, chạy `npm run check` ở gốc (e2e 390), sửa nếu đỏ, ghi số unit/e2e vào đây.
-3. `git push private web/ai`.
+- Dev merge `web/ai` vào `feature/web-app` (chưa push theo lệnh điều phối).
+- Ngoài gói: cầu nối giọng nói nhận `voice` (xem dưới).
 
 ## Lệch PLAN / ghi chú
 - **Ngoài danh sách được sửa:** thêm `backend/test/web/system.test.ts` và `backend/test/web/assistant-settings.test.ts` (tệp mới, cách các gói trước đặt unit test).
