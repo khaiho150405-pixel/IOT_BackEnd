@@ -1,4 +1,4 @@
-export type AlertKind = 'temperature_high' | 'temperature_low' | 'humidity_high' | 'humidity_low' | 'offline';
+export type AlertKind = 'temperature_high' | 'temperature_low' | 'humidity_high' | 'humidity_low' | 'offline' | 'rule';
 export type CloseReason = 'recovered' | 'online' | 'disabled' | 'restart';
 
 /** One alert from GET /api/devices/:id/alerts (backend web/alerts/alerts.controller.ts). */
@@ -36,7 +36,7 @@ export interface AlertsPage {
 
 export const KIND_LABELS: Record<AlertKind, string> = {
   temperature_high: 'Nhiệt độ cao', temperature_low: 'Nhiệt độ thấp',
-  humidity_high: 'Độ ẩm cao', humidity_low: 'Độ ẩm thấp', offline: 'ESP32 mất kết nối',
+  humidity_high: 'Độ ẩm cao', humidity_low: 'Độ ẩm thấp', offline: 'ESP32 mất kết nối', rule: 'Thông báo từ luật',
 };
 
 const REASONS: Record<CloseReason, string> = {

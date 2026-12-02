@@ -1037,4 +1037,37 @@ ${alert.message}`);
     for (const s of this.sessions) { this.stopFollowWindow(s); s.controller?.abort(); s.ws.terminate(); }
     this.server?.close();
   }
+
+  // ------------------------------------------------------------ package LU: rule action "nói"
+
+  /**
+   * Says one sentence on the board: OLED text, then speech once. It never waits or queues: the
+   * board must be online and idle now, otherwise `delivered: false` with the reason. The BOOT
+   * button stops it like any other speech. Turns and timers are untouched.
+   */
+  async sayText(deviceId: string, text: string): Promise<{ delivered: boolean; reason?: 'offline' | 'busy' | 'no_voice' | 'interrupted' }> {
+    const s = this.online(deviceId);
+    if (!s) return { delivered: false, reason: 'offline' };
+    if (s.busy || s.pending) return { delivered: false, reason: 'busy' };
+    const controller = new AbortController();
+    s.busy = true; s.controller = controller;
+    this.publishBusy(s);
+    this.stopFollowWindow(s);
+    s.detector.reset();
+    try {
+      this.show(s, text);
+      const pcm = await this.wait(this.ai.speak(text, controller.signal), AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]));
+      await this.stream(s, pcm, controller.signal);
+      return { delivered: true };
+    } catch (error) {
+      console.warn(`[Say] not spoken on ${deviceId}: ${(error as Error).message}`);
+      return { delivered: false, reason: controller.signal.aborted ? 'interrupted' : 'no_voice' };
+    } finally {
+      s.controller = undefined; s.detector.reset(); s.busy = false;
+      this.publishBusy(s);
+      if (s.ws.readyState === WebSocket.OPEN) {
+        try { this.send(s, { type: 'audio_stop' }); this.sendListening(s); } catch { s.ws.close(1011, 'delivery failed'); }
+      }
+    }
+  }
 }

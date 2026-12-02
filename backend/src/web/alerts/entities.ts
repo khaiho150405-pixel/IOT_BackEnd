@@ -1,6 +1,7 @@
 import { EntitySchema } from 'typeorm';
 
-export type AlertEventKind = 'temperature_high' | 'temperature_low' | 'humidity_high' | 'humidity_low' | 'offline';
+/** 'rule': a one-off notice sent by a rule (package LU), stored already closed. */
+export type AlertEventKind = 'temperature_high' | 'temperature_low' | 'humidity_high' | 'humidity_low' | 'offline' | 'rule';
 /** Why an alert closed: value back inside the limits, board back online, alerts turned off, backend restarted. */
 export type AlertCloseReason = 'recovered' | 'online' | 'disabled' | 'restart';
 

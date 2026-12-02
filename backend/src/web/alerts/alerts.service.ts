@@ -154,6 +154,19 @@ export class AlertsService implements OnApplicationBootstrap {
     await this.notifications.notify(row, 'closed');
   }
 
+  /**
+   * A notice from a rule (package LU): one row, already closed (nothing to recover from), delivered
+   * like any alert (in-app box now, Push later) with an alert.opened event.
+   */
+  async notice(deviceId: string, message: string): Promise<AlertEventRow> {
+    const at = this.now();
+    const row: AlertEventRow = { id: randomUUID(), deviceId, kind: 'rule', state: 'closed', message: message.slice(0, 400), value: null,
+      threshold: null, openedAt: at, closedAt: at, closeValue: null, closeReason: null, delivery: null, deliveredAt: null };
+    await (await this.repo()).insert(row);
+    await this.notifications.notify(row, 'opened');
+    return row;
+  }
+
   /** Open alerts (newest first) and one page of the whole history (newest first, then id). */
   async list(deviceId: string, options: { after?: { at: number; id: string }; limit: number }) {
     await this.chain;

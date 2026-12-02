@@ -38,6 +38,19 @@ function ActiveAlert({ alert, now }: { alert: AlertItem; now: number }) {
 
 function HistoryItem({ alert }: { alert: AlertItem }) {
   const open = alert.state === 'open';
+  if (alert.kind === 'rule') {
+    // A one-off notice from a rule (package LU): nothing to recover from.
+    return (
+      <li className="alert-row" data-testid={`alert-item-${alert.id}`} data-state={alert.state} data-kind={alert.kind}>
+        <div className="row alert-head">
+          <time dateTime={alert.openedAt}>{formatDateTime(alert.openedAt)}</time>
+          <strong>{KIND_LABELS.rule}</strong>
+        </div>
+        <p>{alert.message}</p>
+        <p className="muted">{alert.delivery === 'in_app' ? 'Đã ghi vào hộp cảnh báo trong app.' : 'Chưa gửi thông báo.'}</p>
+      </li>
+    );
+  }
   return (
     <li className="alert-row" data-testid={`alert-item-${alert.id}`} data-state={alert.state} data-kind={alert.kind}>
       <div className="row alert-head">
