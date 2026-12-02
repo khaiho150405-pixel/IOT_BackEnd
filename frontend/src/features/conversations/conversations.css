@@ -4,7 +4,10 @@
 .chat-head { flex-wrap: wrap; gap: 8px; align-items: center; }
 .chat-head time { font-weight: 600; }
 .chip { border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; font-size: 0.875rem; }
-.chat-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.chat-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); gap: 12px; }
+/* Date inputs have a wide intrinsic size: keep them inside their column. */
+.chat-filters > .field { min-width: 0; }
+.chat-filters .input { min-width: 0; box-sizing: border-box; }
 .chat-latency { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 4px 12px; margin: 0; }
 .chat-latency div { display: flex; flex-direction: column; }
 .chat-latency dt { font-size: 0.8125rem; color: var(--muted); }

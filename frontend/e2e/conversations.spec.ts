@@ -83,7 +83,14 @@ test.describe('hội thoại', () => {
 
     await noHorizontalScroll(page);
     await bigEnoughTargets(page);
+    // Every filter field stays inside the card (date inputs are wide by default).
+    const card = await page.getByRole('form', { name: 'Tìm và lọc hội thoại' }).boundingBox();
+    for (const label of ['Từ ngày', 'Đến ngày']) {
+      const box = (await page.getByLabel(label).boundingBox())!;
+      expect(box.x + box.width, label).toBeLessThanOrEqual(card!.x + card!.width);
+    }
     await expectNoSeriousA11y('hội thoại');
+    await first.evaluate(element => element.scrollIntoView({ block: 'start' }));
     await shot('hoi-thoai');
   });
 

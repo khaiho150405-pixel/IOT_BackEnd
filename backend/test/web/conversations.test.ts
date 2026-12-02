@@ -196,5 +196,17 @@ test('gateway records typed and spoken turns with source, provider, outcome and 
   const [failed] = (await history.search('esp-1', { limit: 1 })).items;
   assert.deepEqual([failed.reply, failed.intent, failed.source, failed.outcome], ['', 'led_off', 'keyboard', 'failed']);
   assert.deepEqual((await history.recent('esp-1')).map(r => r.transcript), ['tắt đèn']);
+
+  // A spoken turn: source mic, ASR measured, code rules (no model time).
+  ack = true;
+  await until(() => messages.filter(m => m.state === 'listening').length >= 3);
+  await sleep(1600);
+  const voice = Buffer.alloc(640);
+  for (let i = 0; i < 320; i++) voice.writeInt16LE(i % 2 ? 2000 : -2000, i * 2);
+  for (let i = 0; i < 12; i++) ws.send(voice);
+  for (let i = 0; i < 66; i++) ws.send(Buffer.alloc(640));
+  await until(async () => (await history.search('esp-1', { limit: 1 })).items[0]?.transcript === 'mấy giờ rồi');
+  const [spoken] = (await history.search('esp-1', { limit: 1 })).items;
+  assert.deepEqual([spoken.source, spoken.provider, spoken.asrMs, spoken.llmMs, spoken.intent], ['mic', 'rules', 120, null, 'time']);
   ws.close();
 });
