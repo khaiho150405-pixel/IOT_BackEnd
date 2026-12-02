@@ -9,6 +9,7 @@ import {
 import { hashPassword, randomToken, sha256, signJwt, verifyJwt, verifyPassword } from './crypto';
 import { webEntities } from '../web/db/registry';
 import { runWebMigrations } from '../web/db/migrate';
+import { atomicSaver } from '../web/db/atomic-save';
 
 export type Action =
   | 'device:view' | 'device:control' | 'device:chat'   // per device
@@ -87,7 +88,8 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       this.db = new DataSource(postgres ?
         { type: 'postgres', url: process.env.DATABASE_URL, entities: [...authEntities(true), ...webEntities(true)], synchronize: true } :
         { type: 'sqljs', entities: [...authEntities(false), ...webEntities(false)], synchronize: false,
-          ...(memory ? {} : { location: file, autoSave: true }) });
+          // Saves replace the file whole (temp file + rename): a stop mid-save never empties the database.
+          ...(memory ? {} : { location: file, autoSave: true, autoSaveCallback: atomicSaver(file) }) });
       await this.db.initialize();
       if (!postgres) await runWebMigrations(this.db, memory ? undefined : file);
       this.secret = this.loadSecret(memory || postgres ? undefined : join(dirname(file), 'auth-secret'));
