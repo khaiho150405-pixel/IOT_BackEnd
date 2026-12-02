@@ -96,6 +96,12 @@ export const MATRIX: MatrixRow[] = [
   { route: 'GET /api/alerts/settings', access: 'authenticated', expect: gated(200) },
   { route: 'POST /api/alerts/settings', access: 'device:manage', body: {}, expect: gated(201) },
   { route: 'GET /api/live/events', access: 'authenticated', expect: gated(200) },
+  { route: 'GET /api/push/public-key', access: 'authenticated', expect: gated(200) },   // PS
+  // Invalid body (no endpoint) answers 400 after the gate; an Idempotency-Key is required too.
+  { route: 'POST /api/push/subscriptions', access: 'authenticated', body: {}, expect: gated(400) },   // PS
+  // Unknown id = another account's id: 404 for everyone signed in (own test: one account cannot remove another's).
+  { route: 'GET /api/push/subscriptions/:id', access: 'authenticated', expect: gated(404) },   // PS
+  { route: 'DELETE /api/push/subscriptions/:id', access: 'authenticated', expect: gated(400) },   // PS, no Idempotency-Key
   { route: 'GET /api/system/metrics', access: 'authenticated', expect: gated(200) },   // AI
   { route: 'GET /api/assistant/settings', access: 'authenticated', expect: gated(200) },   // AI
   // Without an Idempotency-Key the PATCH answers 400 after the gate: that proves the account passed it.

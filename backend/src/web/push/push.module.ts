@@ -1,5 +1,8 @@
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
+import { PushController } from './push.controller';
+import { PushService } from './push.service';
 
-/** Stub do NB tạo; gói PS điền: Web Push. Đã đăng ký sẵn trong web/index.ts. */
-@Module({})
+/** PS: Web Push. Global so NotificationService (alerts, CB) can send through PushService. */
+@Global()
+@Module({ controllers: [PushController], providers: [PushService], exports: [PushService] })
 export class PushModule {}
