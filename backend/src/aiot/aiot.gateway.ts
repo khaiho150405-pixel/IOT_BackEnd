@@ -613,6 +613,9 @@ ${alert.message}`);
     // all counted from `started` = end of capture or command received.
     const source = Buffer.isBuffer(input) ? 'mic' as const : 'keyboard' as const;
     const timing: TurnTiming = {};
+    // Gói AI: cài đặt trợ lý chụp một lần lúc bắt đầu lượt; lưu cài đặt giữa chừng chỉ áp dụng từ lượt sau.
+    const config = this.ai.turnConfig?.();
+    const localTurn = config ? config.provider === 'ollama' || config.fallback : (process.env.AI_PROVIDER || 'ollama').toLowerCase() === 'ollama';
     let decided: DecisionValue | undefined, turnId: string | undefined, outcome: ChatOutcome = 'ok';
     let ttsMs: number | null = null, firstAudioMs: number | null = null, saved: Promise<unknown> | undefined;
     const since = () => Math.round(performance.now() - started);
@@ -643,12 +646,12 @@ ${alert.message}`);
       const options: TurnOptions = { deviceId: s.id, wakeRequired: requireWake && this.wakeRequired() };
       // Not enumerable: the options keep their old shape for logs and existing tests.
       Object.defineProperty(options, 'timing', { value: timing, enumerable: false });
+      if (config) Object.defineProperty(options, 'config', { value: config, enumerable: false });
       this.send(s, { type: 'status', state: 'thinking' });
       // With the wake word on, most captures are room talk that will be ignored: keep the screen quiet.
       if (!options.wakeRequired) this.show(s, 'Đang nghe, đại ca...');
       const [tracks, recent] = await this.wait(Promise.all([this.music.catalog(), this.history.recent(s.id!)]), signal);
-      const analysisTimeout = Number(process.env.ANALYSIS_TIMEOUT_MS) ||
-        ((process.env.AI_PROVIDER || 'ollama').toLowerCase() === 'ollama' ? 20000 : 8000);
+      const analysisTimeout = Number(process.env.ANALYSIS_TIMEOUT_MS) || (localTurn ? 20000 : 8000);
       const analysisSignal = AbortSignal.any([signal, AbortSignal.timeout(analysisTimeout)]);
       const availableTracks = tracks.map(({ id, title }) => ({ id, title }));
       const analysis = Buffer.isBuffer(input) ?
@@ -674,7 +677,7 @@ ${alert.message}`);
       // Generate speech while waiting for the device ACK. Only deliver after ACK.
       // TTS runs in parallel with the LED ACK: its time is recorded on its own, never added to the others.
       const ttsStarted = performance.now();
-      const speechWork = this.ai.speak(decision.reply, signal, decision.language).then(
+      const speechWork = this.ai.speak(decision.reply, signal, decision.language, config).then(
         value => ({ value, error: undefined, ms: Math.round(performance.now() - ttsStarted) }),
         error => ({ value: undefined, error, ms: null }));
       let music: Buffer | undefined;
@@ -704,7 +707,7 @@ ${alert.message}`);
         const configuredLocalTtsWait = Number(process.env.LOCAL_TTS_TIMEOUT_MS || 22000);
         const localTtsWait = Number.isFinite(configuredLocalTtsWait) ?
           Math.min(30000, Math.max(2200, configuredLocalTtsWait)) : 22000;
-        const speechWait = (process.env.AI_PROVIDER || 'ollama').toLowerCase() === 'ollama' ? localTtsWait : 2200;
+        const speechWait = localTurn ? localTtsWait : 2200;
         const spoken = await this.wait(speechWork, AbortSignal.any([signal, AbortSignal.timeout(speechWait)]));
         speech = spoken;
         if (spoken.error) throw spoken.error;
@@ -717,7 +720,7 @@ ${alert.message}`);
         try {
           const fallbackPhrase = /^en/i.test(decision.language) ?
             'Yes boss, I am right here.' : 'Dạ em nghe rõ rồi đại ca.';
-          speech = { value: await this.wait(this.ai.speak(fallbackPhrase, signal, decision.language),
+          speech = { value: await this.wait(this.ai.speak(fallbackPhrase, signal, decision.language, config),
             AbortSignal.any([signal, AbortSignal.timeout(2000)])) };
         } catch (fallbackError) {
           console.warn(`Prepared response voice unavailable: ${(fallbackError as Error).message}`);
@@ -756,7 +759,7 @@ ${alert.message}`);
             // Say what actually happened: "chậm phản hồi" only for real timeouts.
             const recoveryText = timedOut ? 'Em đang chậm phản hồi, đại ca nói lại giúp em nhé.' :
               'Dạ em nghe chưa rõ, đại ca nói lại giúp em nhé.';
-            const fallback = await this.wait(this.ai.speak(recoveryText, recoveryController.signal),
+            const fallback = await this.wait(this.ai.speak(recoveryText, recoveryController.signal, undefined, config),
               AbortSignal.any([recoveryController.signal, AbortSignal.timeout(1500)]));
             await this.stream(s, fallback, recoveryController.signal, false, firstAudio);
           } catch (fallbackError) {
@@ -790,7 +793,8 @@ ${alert.message}`);
       this.mqtt?.publishState(s.id, { connected: true, ledEnabled: s.ledEnabled, busy: s.busy });
   }
   private wakeRequired(): boolean {
-    return wakeWordEnabled() && (this.ai.wakeRequired?.() ?? true);
+    // Cài đặt trên web (gói AI) có thể bật/tắt tên gọi; không có thì theo WAKE_WORD.
+    return this.ai.wakeRequired ? this.ai.wakeRequired() : wakeWordEnabled();
   }
   /**
    * Tells the device it may record again, whether the assistant name is needed, and how long

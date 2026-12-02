@@ -35,13 +35,42 @@ const ModelDecision = Decision.omit({ action: true }).extend({
  * asrMs/llmMs stay unset when not separable (one Gemini call for audio) or not used (code rules).
  */
 export type TurnTiming = { asrMs?: number; llmMs?: number; provider?: string };
+/**
+ * Cài đặt trợ lý một lượt chạy theo (gói AI). Gateway chụp một bản lúc bắt đầu lượt; đổi cài đặt
+ * giữa chừng chỉ có hiệu lực từ lượt sau.
+ */
+export interface AssistantConfig {
+  provider: 'ollama' | 'gemini';
+  wakeWordEnabled: boolean;
+  /** Tên gọi, cùng định dạng WAKE_WORDS ("trợ lý|bông"). */
+  wakeWords: string;
+  /** null: giọng mặc định của máy chủ (LOCAL_TTS_VOICE / GEMINI_VOICE). */
+  voice: string | null;
+  /** Nhà cung cấp chính lỗi thì thử nhà cung cấp còn lại (sang Gemini chỉ khi chủ bật). */
+  fallback: boolean;
+  /** Ngưỡng tin cậy nhận dạng; null: mặc định theo model (ASR_MIN_CONFIDENCE). */
+  asrMinConfidence: number | null;
+}
 /** Per-turn context from the gateway. */
-export type TurnOptions = { deviceId?: string; wakeRequired?: boolean; timing?: TurnTiming };
+export type TurnOptions = { deviceId?: string; wakeRequired?: boolean; timing?: TurnTiming; config?: AssistantConfig };
 export type Sensor = { temperature: number; humidity: number; receivedAt: number };
 
 export function wakeWordEnabled(): boolean {
   return !/^(?:0|off|false|no)$/i.test(process.env.WAKE_WORD?.trim() || 'on');
 }
+
+/** Cấu hình lấy từ biến môi trường (.env), dùng khi chủ chưa lưu cài đặt nào trên web. */
+export function envAssistantConfig(env: NodeJS.ProcessEnv = process.env): AssistantConfig {
+  const confidence = env.ASR_MIN_CONFIDENCE?.trim() ? Number(env.ASR_MIN_CONFIDENCE) : NaN;
+  return {
+    provider: (env.AI_PROVIDER || 'ollama').toLowerCase() === 'gemini' ? 'gemini' : 'ollama',
+    wakeWordEnabled: wakeWordEnabled(), wakeWords: env.WAKE_WORDS ?? 'trợ lý', voice: null, fallback: false,
+    asrMinConfidence: Number.isFinite(confidence) ? confidence : null,
+  };
+}
+
+/** Lần gọi Gemini gần nhất bị lỗi (không chứa khóa hay nội dung hội thoại). */
+export interface GeminiIssue { at: number; reason: string }
 
 const responseSchema = {
   type: 'OBJECT', properties: {
@@ -68,6 +97,14 @@ export class AiotService implements OnModuleInit, OnModuleDestroy {
   private ownsVoiceBridge = false;
   readonly world = new WorldInfo();
   readonly timers = new TimerStore();
+  private configSource?: () => AssistantConfig;
+  /** Lỗi Gemini gần nhất, cho màn Hệ thống; xóa khi một lần gọi thành công. */
+  geminiIssue?: GeminiIssue;
+  /** Gói AI đăng ký nguồn cài đặt đã lưu; không có thì đọc biến môi trường mỗi lần. */
+  useConfig(source: () => AssistantConfig) { this.configSource = source; }
+  /** Bản chụp cài đặt cho một lượt mới: đổi cài đặt sau đó không ảnh hưởng lượt đang chạy. */
+  turnConfig(): AssistantConfig { return Object.freeze({ ...(this.configSource?.() ?? envAssistantConfig()) }); }
+  private config(options?: TurnOptions): AssistantConfig { return options?.config ?? this.turnConfig(); }
   // Warm short demo confirmations; sensor values are always read from the device.
   async onModuleInit() {
     if (this.localProvider()) {
@@ -103,7 +140,7 @@ export class AiotService implements OnModuleInit, OnModuleDestroy {
       await new Promise(done => setTimeout(done, 20000 * (round + 1)).unref());
     }
   }
-  private localProvider() { return (process.env.AI_PROVIDER || 'ollama').toLowerCase() !== 'gemini'; }
+  private localProvider(config = this.turnConfig()) { return config.provider !== 'gemini'; }
   private localModel() { return process.env.LOCAL_LLM_MODEL || 'qwen2.5:3b'; }
   private voiceBridgeUrl() { return (process.env.LOCAL_VOICE_BRIDGE_URL || 'http://127.0.0.1:8010').replace(/\/$/, ''); }
 
@@ -744,7 +781,14 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
       return decision;
     } catch (ollamaErr) {
       signal.throwIfAborted();
-      console.warn('Ollama analysis failed/slow, using rule-based fallback:', (ollamaErr as Error).message);
+      // Dự phòng đám mây: chỉ khi chủ đã bật và máy chủ có khóa Gemini.
+      if (this.config(options).fallback && process.env.GEMINI_API_KEY) {
+        console.warn('Ollama analysis failed/slow, trying Gemini (cloud fallback enabled):', (ollamaErr as Error).message);
+        try { return await this.geminiText(input, sensor, history, tracks, signal, options); } catch (geminiErr) {
+          signal.throwIfAborted();
+          console.warn('Gemini fallback failed:', (geminiErr as Error).message);
+        }
+      } else console.warn('Ollama analysis failed/slow, using rule-based fallback:', (ollamaErr as Error).message);
       if (timing) timing.provider = 'rules:ollama-failed';
     }
 
@@ -761,19 +805,27 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
     };
   }
   private async call(model: string, body: unknown, signal: AbortSignal): Promise<any> {
-    if (!process.env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY không được cấu hình. Hệ thống chạy hoàn toàn ở chế độ Local (Ollama + EdgeTTS / Vosk).');
-    if (!/^[a-zA-Z0-9._-]+$/.test(model)) throw new Error('Invalid Gemini model ID');
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
-      body: JSON.stringify(body), signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
-    });
-    // Do not include response bodies/API keys/audio in error logs.
-    if (!response.ok) throw new Error(`Gemini HTTP ${response.status}; check model, key and quota`);
-    return response.json();
+    try {
+      if (!process.env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY không được cấu hình. Hệ thống chạy hoàn toàn ở chế độ Local (Ollama + EdgeTTS / Vosk).');
+      if (!/^[a-zA-Z0-9._-]+$/.test(model)) throw new Error('Invalid Gemini model ID');
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+        body: JSON.stringify(body), signal: AbortSignal.any([signal, AbortSignal.timeout(60000)]),
+      });
+      // Do not include response bodies/API keys/audio in error logs.
+      if (!response.ok) throw new Error(`Gemini HTTP ${response.status}; check model, key and quota`);
+      const output = await response.json();
+      this.geminiIssue = undefined;
+      return output;
+    } catch (error) {
+      // Lý do cho màn Hệ thống (thông báo do code này viết, không có khóa hay nội dung lượt).
+      if (!signal.aborted) this.geminiIssue = { at: Date.now(), reason: String((error as Error).message).slice(0, 160) };
+      throw error;
+    }
   }
-  /** Configured assistant names (WAKE_WORDS, comma separated; empty = always listening). */
-  private wakeWords(): string[][] {
-    return (process.env.WAKE_WORDS ?? 'trợ lý').split(/[|,;]/)
+  /** Configured assistant names (WAKE_WORDS format, comma separated; empty = always listening). */
+  private wakeWords(config = this.turnConfig()): string[][] {
+    return config.wakeWords.split(/[|,;]/)
       .map(word => this.wakeTokens(word).join(' ').split(' ').filter(Boolean)).filter(tokens => tokens.length);
   }
   private wakeTokens(text: string): string[] {
@@ -783,20 +835,20 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
     return text.split(/\s+/).map(word => this.normalizeLocalInput(word).replace(/y/g, 'i')
       .replace(/^tr/, 'ch').replace(/^s/, 'x').replace(/^(gi|r)/, 'd'));
   }
-  wakeRequired(): boolean { return wakeWordEnabled() && this.wakeWords().length > 0; }
+  wakeRequired(config = this.turnConfig()): boolean { return config.wakeWordEnabled && this.wakeWords(config).length > 0; }
   /**
    * Finds the assistant's name at the start ("Trợ lý ơi, bật đèn") or the end ("bật đèn đi
    * trợ lý ơi") of a transcript and returns the request without it. Fillers around the name
    * ("à", "ê", "này", "ơi", "nhé") are dropped too. found=false when the name is absent.
    */
-  stripWakeWord(transcript: string): { found: boolean; request: string } {
+  stripWakeWord(transcript: string, config = this.turnConfig()): { found: boolean; request: string } {
     // "ơi" right after the name is often heard as "hơi", "rời" or "dời" (folded to "doi").
     const call = ['', 'oi', 'hoi', 'doi', 'ui', 'a', 'e', 'ha'];
     // A clear call: only these make a misheard first syllable acceptable (see below).
     const strongCall = new Set(['oi', 'hoi', 'doi', 'ui']);
     const filler = new Set([...call, 'nai', 'alo', 'nhe', 'nha', 'di']);
     const clean = (list: string[]) => list.join(' ').replace(/^[\s,.!?;:…-]+|[\s,;:…-]+$/g, '').trim();
-    for (const wake of this.wakeWords()) {
+    for (const wake of this.wakeWords(config)) {
       // The recogniser sometimes glues the call to the name ("trợ lýơi"): split it again.
       const words: string[] = [], norm: string[] = [];
       for (const word of transcript.trim().split(/\s+/).filter(Boolean)) {
@@ -829,7 +881,8 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
       if (exact(start) || fuzzy(start, end))
         return { found: true, request: clean(words.slice(0, start)) };
     }
-    if (process.env.WAKE_WORDS?.trim()) {
+    // Cách viết "/" của WAKE_WORDS chỉ áp dụng khi tên gọi vẫn là tên trong .env (chưa đổi trên web).
+    if (process.env.WAKE_WORDS?.trim() && config.wakeWords === process.env.WAKE_WORDS) {
       const configured = stripConfiguredWakeWord(transcript);
       if (configured.woken) return { found: true, request: configured.rest };
     }
@@ -839,39 +892,60 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
   async analyze(pcm: Buffer, sensor: Sensor | undefined, history: ChatLog[],
     tracks: { id: string; title: string }[], signal: AbortSignal, ledEnabled?: boolean,
     options: TurnOptions = {}): Promise<DecisionValue> {
-    if (this.localProvider()) {
-      const asrStarted = Date.now();
-      let { text: transcript, confidence, language } = await this.transcribe(pcm, signal);
-      if (options.timing) Object.assign(options.timing, { asrMs: Date.now() - asrStarted, provider: 'rules' });
-      if (!transcript) return { transcript: '', language: 'vi', intent: 'ignore', reply: '', trackId: '' };
-      if (options.wakeRequired && this.wakeRequired()) {
-        const { found, request } = this.stripWakeWord(transcript);
-        // Talk not addressed to the assistant is dropped silently. Its words are only logged
-        // with DEVICE_DEBUG=1 (to check how the recogniser hears the name).
-        if (!found) {
-          console.log(`Wake word not heard: ignored ${transcript.split(/\s+/).length}-word sentence` +
-            (process.env.DEVICE_DEBUG === '1' ? ` "${transcript.slice(0, 80)}"` : ''));
-          return { transcript, language: 'vi', intent: 'ignore', reply: '', trackId: '' };
-        }
-        if (!this.normalizeLocalInput(request)) {
-          return { transcript, language: 'vi', intent: 'chat', reply: 'Dạ, em nghe đây đại ca.', trackId: '' };
-        }
-        transcript = request;
-      }
-      // Badly recognised speech is asked again instead of guessed (no device action,
-      // no off-topic answer). Real INMP441 recordings: correct sentences 0.86-1.0,
-      // a correct one with an English loanword 0.67, garbage 0.72-0.74 (Qwen asks those again).
-      // Multilingual Whisper small scores correct short Vietnamese around 0.53-0.75
-      // (live "Alo" = 0.56), so 0.6 is only the PhoWhisper default.
-      const phoWhisper = /phowhisper/i.test(process.env.LOCAL_WHISPER_MODEL || '');
-      const minConfidence = Number(process.env.ASR_MIN_CONFIDENCE ?? (phoWhisper ? 0.6 : 0.45));
-      // Only for PhoWhisper (Vietnamese): the English model scores a correct "Hello" at 0.41.
-      if (language !== 'en' && confidence !== undefined && Number.isFinite(minConfidence) && confidence < minConfidence) {
-        console.log(`Low ASR confidence ${confidence.toFixed(2)} < ${minConfidence}: asking to repeat "${transcript.slice(0, 80)}"`);
-        return { transcript, language: 'vi', intent: 'chat', reply: 'Dạ em nghe chưa rõ, đại ca nói lại giúp em nhé.', trackId: '' };
-      }
-      return this.analyzeLocalText(transcript, sensor, history, tracks, signal, ledEnabled, options);
+    const config = this.config(options);
+    const local = () => this.analyzeLocalAudio(pcm, sensor, history, tracks, signal, ledEnabled, options, config);
+    const gemini = () => this.analyzeGeminiAudio(pcm, sensor, history, tracks, signal, options, config);
+    const primary = this.localProvider(config) ? local : gemini;
+    // Dự phòng (chỉ khi chủ bật): Gemini lỗi thì nghe và hiểu trên máy; cầu nối giọng nói lỗi
+    // thì gửi âm thanh sang Gemini, và chỉ khi máy chủ có khóa.
+    const fallback = !config.fallback ? undefined : primary === gemini ? local :
+      process.env.GEMINI_API_KEY ? gemini : undefined;
+    try {
+      return await primary();
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!fallback) throw error;
+      console.warn(`${primary === gemini ? 'Gemini' : 'Local voice'} failed, trying the fallback: ${(error as Error).message}`);
+      return fallback();
     }
+  }
+  private async analyzeLocalAudio(pcm: Buffer, sensor: Sensor | undefined, history: ChatLog[],
+    tracks: { id: string; title: string }[], signal: AbortSignal, ledEnabled: boolean | undefined,
+    options: TurnOptions, config: AssistantConfig): Promise<DecisionValue> {
+    const asrStarted = Date.now();
+    let { text: transcript, confidence, language } = await this.transcribe(pcm, signal);
+    if (options.timing) Object.assign(options.timing, { asrMs: Date.now() - asrStarted, provider: 'rules' });
+    if (!transcript) return { transcript: '', language: 'vi', intent: 'ignore', reply: '', trackId: '' };
+    if (options.wakeRequired && this.wakeRequired(config)) {
+      const { found, request } = this.stripWakeWord(transcript, config);
+      // Talk not addressed to the assistant is dropped silently. Its words are only logged
+      // with DEVICE_DEBUG=1 (to check how the recogniser hears the name).
+      if (!found) {
+        console.log(`Wake word not heard: ignored ${transcript.split(/\s+/).length}-word sentence` +
+          (process.env.DEVICE_DEBUG === '1' ? ` "${transcript.slice(0, 80)}"` : ''));
+        return { transcript, language: 'vi', intent: 'ignore', reply: '', trackId: '' };
+      }
+      if (!this.normalizeLocalInput(request)) {
+        return { transcript, language: 'vi', intent: 'chat', reply: 'Dạ, em nghe đây đại ca.', trackId: '' };
+      }
+      transcript = request;
+    }
+    // Badly recognised speech is asked again instead of guessed (no device action,
+    // no off-topic answer). Real INMP441 recordings: correct sentences 0.86-1.0,
+    // a correct one with an English loanword 0.67, garbage 0.72-0.74 (Qwen asks those again).
+    // Multilingual Whisper small scores correct short Vietnamese around 0.53-0.75
+    // (live "Alo" = 0.56), so 0.6 is only the PhoWhisper default.
+    const phoWhisper = /phowhisper/i.test(process.env.LOCAL_WHISPER_MODEL || '');
+    const minConfidence = config.asrMinConfidence ?? (phoWhisper ? 0.6 : 0.45);
+    // Only for PhoWhisper (Vietnamese): the English model scores a correct "Hello" at 0.41.
+    if (language !== 'en' && confidence !== undefined && Number.isFinite(minConfidence) && confidence < minConfidence) {
+      console.log(`Low ASR confidence ${confidence.toFixed(2)} < ${minConfidence}: asking to repeat "${transcript.slice(0, 80)}"`);
+      return { transcript, language: 'vi', intent: 'chat', reply: 'Dạ em nghe chưa rõ, đại ca nói lại giúp em nhé.', trackId: '' };
+    }
+    return this.analyzeLocalText(transcript, sensor, history, tracks, signal, ledEnabled, options);
+  }
+  private async analyzeGeminiAudio(pcm: Buffer, sensor: Sensor | undefined, history: ChatLog[],
+    tracks: { id: string; title: string }[], signal: AbortSignal, options: TurnOptions, config: AssistantConfig): Promise<DecisionValue> {
     const fresh = sensor && Date.now() - sensor.receivedAt < 8000 ? sensor : null;
     const legacy = process.env.GEMINI_API_STYLE === 'legacy';
     const output = await this.call(process.env.GEMINI_MODEL || 'gemini-3.8-flash', {
@@ -886,8 +960,8 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
     const decision = this.parseDecision(output, tracks);
     // One call heard and decided: ASR and LLM cannot be told apart ("Không đo riêng").
     if (options.timing) options.timing.provider = `gemini:${process.env.GEMINI_MODEL || 'gemini-3.8-flash'}`;
-    if (options.wakeRequired && this.wakeRequired() && decision.intent !== 'ignore') {
-      const wake = this.stripWakeWord(decision.transcript);
+    if (options.wakeRequired && this.wakeRequired(config) && decision.intent !== 'ignore') {
+      const wake = this.stripWakeWord(decision.transcript, config);
       if (!wake.found) return { ...decision, intent: 'ignore', reply: '' };
       if (!this.normalizeLocalInput(wake.request)) {
         return { ...decision, intent: 'chat', reply: 'Dạ, em nghe đây đại ca.', trackId: '' };
@@ -899,9 +973,22 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
   }
   async analyzeText(input: string, sensor: Sensor | undefined, history: ChatLog[],
     tracks: { id: string; title: string }[], signal: AbortSignal, ledEnabled?: boolean, options: TurnOptions = {}): Promise<DecisionValue> {
-    if (this.localProvider()) return this.analyzeLocalText(input, sensor, history, tracks, signal, ledEnabled, options);
+    const config = this.config(options);
+    if (this.localProvider(config)) return this.analyzeLocalText(input, sensor, history, tracks, signal, ledEnabled, options);
     const skill = await this.skillAnswer(input, tracks, signal, sensor, options);
     if (skill) { if (options.timing) options.timing.provider = 'rules'; return skill; }
+    try {
+      return await this.geminiText(input, sensor, history, tracks, signal, options);
+    } catch (error) {
+      signal.throwIfAborted();
+      // Gemini không dùng được: chỉ thử Qwen khi chủ đã bật dự phòng.
+      if (!config.fallback) throw error;
+      console.warn(`Gemini failed, using the local model (fallback enabled): ${(error as Error).message}`);
+      return this.analyzeLocalText(input, sensor, history, tracks, signal, ledEnabled, options);
+    }
+  }
+  private async geminiText(input: string, sensor: Sensor | undefined, history: ChatLog[],
+    tracks: { id: string; title: string }[], signal: AbortSignal, options: TurnOptions): Promise<DecisionValue> {
     const fresh = sensor && Date.now() - sensor.receivedAt < 8000 ? sensor : null;
     const legacy = process.env.GEMINI_API_STYLE === 'legacy';
     const llmStarted = Date.now();
@@ -919,13 +1006,14 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
     if (options.timing) Object.assign(options.timing, { provider: `gemini:${process.env.GEMINI_MODEL || 'gemini-3.8-flash'}`, llmMs: Date.now() - llmStarted });
     return this.parseDecision(output, tracks);
   }
-  async speak(text: string, signal: AbortSignal, language?: string): Promise<Buffer> {
+  /** `config`: bản chụp của lượt (giọng, Qwen/Gemini); không có thì dùng cài đặt hiện tại. */
+  async speak(text: string, signal: AbortSignal, language?: string, config = this.turnConfig()): Promise<Buffer> {
     signal.throwIfAborted();
     const lang = language || 'vi';
-    const voice = this.localProvider() && process.env.LOCAL_PIPER_MODEL?.trim()
+    const voice = config.voice ?? (this.localProvider(config) && process.env.LOCAL_PIPER_MODEL?.trim()
       ? process.env.LOCAL_PIPER_MODEL.trim()
-      : process.env.LOCAL_TTS_VOICE || process.env.GEMINI_VOICE || 'Kore';
-    const key = `${process.env.AI_PROVIDER || 'gemini'}|${lang}|${voice}|${process.env.GEMINI_TTS_MODEL}|${text}`;
+      : process.env.LOCAL_TTS_VOICE || process.env.GEMINI_VOICE || 'Kore');
+    const key = `${config.provider}|${lang}|${voice}|${process.env.GEMINI_TTS_MODEL}|${text}`;
     const cached = this.speechCache.get(key);
     if (cached) return cached;
     const persistent = this.staticSpeech.has(text);
@@ -941,7 +1029,7 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
     // Share warm-up work, but an individual turn may still be cancelled promptly.
     let work = this.speechPending.get(key);
     if (!work) {
-      work = this.synthesize(text, AbortSignal.timeout(30000), lang).then(pcm => {
+      work = this.synthesize(text, AbortSignal.timeout(30000), lang, config).then(pcm => {
         if (this.fallbackSpeech.has(pcm)) return pcm;
         while (this.speechCache.size && (this.speechCache.size >= 24 || this.cachedBytes + pcm.length > 8_000_000)) {
           const oldest = this.speechCache.keys().next().value!;
@@ -964,11 +1052,12 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
     });
   }
 
-  private async synthesize(text: string, signal: AbortSignal, language?: string): Promise<Buffer> {
-    if (this.localProvider()) {
+  private async synthesize(text: string, signal: AbortSignal, language: string | undefined, config: AssistantConfig): Promise<Buffer> {
+    if (this.localProvider(config)) {
       const response = await fetch(`${this.voiceBridgeUrl()}/synthesize`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, language: language || 'vi' }),
+        // `voice` chỉ gửi khi chủ chọn giọng; cầu nối chưa hỗ trợ thì bỏ qua và đọc giọng mặc định.
+        body: JSON.stringify({ text, language: language || 'vi', ...(config.voice ? { voice: config.voice } : {}) }),
         signal: AbortSignal.any([signal, AbortSignal.timeout(25000)]),
       });
       if (!response.ok) throw new Error(`Local speech synthesis HTTP ${response.status}`);
@@ -980,7 +1069,7 @@ TRẢ VỀ ĐỊNH DẠNG JSON THUẦN TÚY:
       return pcm;
     }
     const legacy = process.env.GEMINI_API_STYLE === 'legacy';
-    const voice = process.env.GEMINI_VOICE || 'Kore';
+    const voice = config.voice ?? (process.env.GEMINI_VOICE || 'Kore');
     const output = await this.call(process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts', {
       contents: [{ role: 'user', parts: [{ text }] }],
       generationConfig: { responseModalities: ['AUDIO'],
