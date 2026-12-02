@@ -86,6 +86,8 @@ async function harness(t: test.TestContext) {
     db, clock, board, calls, events, service, step, runs, box,
     presence: async (online: boolean) => { board.connected = online; presence('dev', online); await service.settle(); },
     during: (fn: (() => void) | null) => { duringAction = fn; },
+    /** The gateway's presence event as it arrives (not awaited). */
+    emit: (online: boolean) => { board.connected = online; presence('dev', online); },
   };
 }
 
@@ -279,10 +281,9 @@ test('no self-loop: an event caused by the rule\'s own action does not run it ag
   // Speaking on reconnect makes the board drop and come back (as a failed delivery would).
   await h.service.create('dev', { condition: { type: 'presence', to: 'online' }, action: { type: 'speak', text: 'Xin chào' }, cooldownSeconds: 0 });
   let bounced = false;
-  const presenceAgain = () => { if (bounced) return; bounced = true; setImmediate(() => { void h.presence(false).then(() => h.presence(true)); }); };
-  h.during(presenceAgain);
+  h.during(() => { if (bounced) return; bounced = true; h.emit(false); h.emit(true); });
   await h.presence(true);
-  await sleep(20); await h.service.settle();
+  await h.service.settle();
   h.during(null);
   const runs = await h.runs();
   assert.deepEqual(h.calls, ['say:Xin chào'], 'spoken once');
