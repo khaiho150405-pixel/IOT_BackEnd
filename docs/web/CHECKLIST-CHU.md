@@ -2,6 +2,8 @@
 
 Mỗi bước có ô **Gửi lại**: chụp ảnh màn hình hoặc chép đúng dòng đó gửi cho Ronaldo. Bước nào không đạt thì ghi "KHÔNG ĐẠT" kèm ảnh, làm tiếp các bước khác. Tra cứu khi cần: `docs/web/OPERATIONS.md`. Mọi phần còn lại đã có kiểm thử tự động (`docs/web/ACCEPTANCE.md`).
 
+**Không gửi file log** (`backend\logs`) hay thư mục `backend\data`: log có câu nói và câu trả lời của trợ lý. Chỉ chép đúng dòng được yêu cầu.
+
 Ghi chung một lần ở đầu tin nhắn: tên/đời điện thoại, Android hay iOS (phiên bản), trình duyệt (phiên bản), laptop có GPU không.
 
 ## 0. Chuẩn bị (một lần)

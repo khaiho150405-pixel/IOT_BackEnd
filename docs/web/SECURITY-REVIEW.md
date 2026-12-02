@@ -26,11 +26,11 @@ Rà bằng đọc code trên `feature/web-app` c485247 (đã có NB…LU, AI; **
 | 18 | CSP cho app và trang cũ | PASS | `app-shell.ts` `APP_CSP` (`script-src 'self'`, `connect-src 'self'`, `frame-ancestors 'none'`); `main.ts` `PAGE_CSP` cho trang cũ |
 | 19 | Giới hạn kích thước và độ dài: lệnh gõ ≤ 400 ký tự, luật ≤ 20/thiết bị (văn bản ≤ 200), lịch ≤ 50, hẹn giờ ≤ 20, khung PCM ≤ 4096 byte và giới hạn tốc độ trên `/aiot`, số client live | PASS | `main.ts`, `rules/schema.ts`, `schedules.service.ts`, `aiot.gateway.ts`, `network/live.ts` |
 | 20 | Lịch và luật đi qua `DeviceControlService` (cùng đường đã kiểm quyền, có ACK) | PASS | `schedules.service.ts`, `rules.service.ts` gọi `setLed` với actor `system` |
-| 21 | Log vận hành không ghi nội dung hội thoại | FAIL (Trung bình) | Xem L1 |
+| 21 | Log vận hành không ghi nội dung hội thoại | FAIL (Trung bình, chấp nhận có điều kiện) | Xem L1 |
 | 22 | Log vận hành không ghi endpoint Push | CHỜ PS | Rà lại sau khi PS merge |
 | 23 | Giới hạn tốc độ gửi lệnh REST theo tài khoản | GHI CHÚ (Thấp) | Xem L2 |
 
-**Tóm tắt:** 20 PASS, 1 FAIL mức Trung bình, 1 ghi chú mức Thấp, 2 chờ PS. Không có lỗi Chặn hay Cao.
+**Tóm tắt:** 20 PASS, 1 FAIL mức Trung bình (Dev chấp nhận có điều kiện), 1 ghi chú mức Thấp, 2 chờ PS. Không có lỗi Chặn hay Cao.
 
 ## Lỗi và ghi chú
 
@@ -39,7 +39,9 @@ Rà bằng đọc code trên `feature/web-app` c485247 (đã có NB…LU, AI; **
 - `backend/src/aiot/aiot.service.ts`: `Low ASR confidence …: asking to repeat "<80 ký tự đầu>"`.
 - `aiot.gateway.ts`: `[Timer] … due …: <nhãn hẹn giờ>` (nhãn do người dùng gõ).
 - Phạm vi: chỉ ở `backend\logs` trên laptop, không phục vụ qua web hay tunnel. Nội dung này cũng đã lưu trong SQLite (màn Hội thoại).
-- Lý do chưa sửa: `scripts/xem-giong-noi.ps1` (công cụ xem giọng nói của chủ) đọc đúng dòng `[AI Decision]`; bỏ dòng này làm hỏng công cụ, và cả hai file thuộc luồng giọng nói, ngoài phạm vi QA. Đề xuất cho Dev: thêm cờ `LOG_CONVERSATION=false` (mặc định giữ như cũ để không đổi hành vi), hoặc chấp nhận vì log nằm trong máy.
+- Lý do chưa sửa: `scripts/xem-giong-noi.ps1` (công cụ xem giọng nói của chủ) đọc đúng dòng `[AI Decision]`; bỏ dòng này làm hỏng công cụ, và cả hai file thuộc luồng giọng nói, ngoài phạm vi QA.
+- **Quyết định của Dev (03/12): Trung bình, chấp nhận có điều kiện; không sửa code.** Điều kiện: không đưa thư mục `backend\logs` vào repo, tunnel hay bản sao lưu chia sẻ; không gửi file log cho người khác (đã ghi trong `OPERATIONS.md` mục 10 và đầu `CHECKLIST-CHU.md`).
+- Khuyến nghị cho sau: cờ `LOG_CONVERSATION=false` để bỏ nội dung khỏi các dòng trên (mặc định giữ như cũ để `xem-giong-noi.ps1` còn chạy).
 
 **L2 · Thấp · Không có giới hạn tốc độ lệnh REST theo tài khoản.**
 - Mã gốc trên `main` cũng không có. Giảm thiểu: mọi lệnh cần đăng nhập; board xử lý từng lệnh một (đang bận thì trả `DEVICE_BUSY`); `Idempotency-Key` chống gửi trùng; lệnh gõ ≤ 400 ký tự; luồng `/aiot` có giới hạn tốc độ riêng.
@@ -47,4 +49,4 @@ Rà bằng đọc code trên `feature/web-app` c485247 (đã có NB…LU, AI; **
 ## Việc còn lại
 
 - Sau khi PS merge: kiểm dòng ma trận cho các route Push, endpoint Push không vào log, chặn đích nội bộ và chuyển hướng (SSRF, test riêng của PS), khóa VAPID sinh trong `backend/data` và không có trong bản build (`check:public` đã có quy tắc `VAPID_PRIVATE_KEY`).
-- L1 chờ Dev quyết.
+- L1: đã quyết (chấp nhận có điều kiện); làm cờ `LOG_CONVERSATION` khi có thời gian.

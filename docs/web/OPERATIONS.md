@@ -93,7 +93,8 @@ Cài từ địa chỉ HTTPS tin cậy (tunnel cố định, hoặc `https://aio
 
 ## 10. Nhật ký và bảo mật
 
-- Log backend ở `backend\logs\backend-<thời điểm>.log` (mỗi lần chạy một file). Log vận hành mới không ghi token, endpoint Push hay nội dung hội thoại; nhật ký thao tác ghi ai, lúc nào, thiết bị nào, kết quả.
+- Log backend ở `backend\logs\backend-<thời điểm>.log` (mỗi lần chạy một file). Phần log mới của web app không ghi token, endpoint Push hay nội dung hội thoại; nhật ký thao tác ghi ai, lúc nào, thiết bị nào, kết quả.
+- **Lưu ý:** luồng giọng nói cũ vẫn ghi câu nghe được và câu trả lời vào log (dòng `[AI Decision]`, công cụ `scripts\xem-giong-noi.ps1` đọc dòng này). Vì vậy **không gửi file log cho người khác**, không đưa `backend\logs` vào git, tunnel hay bản sao lưu chia sẻ.
 - Khách (chưa đăng nhập) chỉ thấy view công khai: tên thiết bị, online, cảm biến, đèn. Mọi điều khiển, hội thoại, CSV, lịch, luật, cài đặt, Push, chỉ số hệ thống cần đăng nhập. Kết quả rà soát: `docs/web/SECURITY-REVIEW.md`.
 - Trang tạo tài khoản đầu tiên chỉ chạy trực tiếp trên laptop (`http://localhost:3100`).
 - Không gửi ai thư mục `backend\data`, `backend\.env`, `backend\logs`.
