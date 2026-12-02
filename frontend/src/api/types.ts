@@ -43,8 +43,11 @@ export interface DeviceView {
 export interface LiveEvent {
   type: string;
   eventId: string;
-  deviceId: string;
+  /** null for events not tied to one device (settings). */
+  deviceId: string | null;
   at: string;
+  /** Id of the changed item (conversation, schedule, alert, rule), when there is one. */
+  refId?: string;
 }
 
 export type ServerState = 'online' | 'reconnecting' | 'offline';

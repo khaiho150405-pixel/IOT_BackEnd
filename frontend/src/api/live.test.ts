@@ -166,7 +166,7 @@ describe('events and the cursor', () => {
   it('catches up with events missed while disconnected, using the last event id', async () => {
     const ctx = setup({
       signedIn: true,
-      get: async path => (path.startsWith('/api/live/events') ? { events: [event('e2'), event('e3'), event('e4')] } : { devices: [] }),
+      get: async path => (path.includes('after=') ? { events: [event('e2'), event('e3'), event('e4')] } : { devices: [] }),
     });
     const seen: string[] = [];
     ctx.live.onEvent(e => seen.push(e.eventId));
@@ -186,7 +186,7 @@ describe('events and the cursor', () => {
   it('reloads the snapshot and tells screens to reload when the cursor is too old', async () => {
     const ctx = setup({
       signedIn: true,
-      get: async path => (path.startsWith('/api/live/events') ? { reset: true } : { devices: [device({ name: 'Sau reset' })] }),
+      get: async path => (path.startsWith('/api/live/events') ? { reset: true, events: [], cursor: 'e9' } : { devices: [device({ name: 'Sau reset' })] }),
     });
     const onReset = vi.fn();
     ctx.live.onReset(onReset);
@@ -200,6 +200,27 @@ describe('events and the cursor', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(onReset).toHaveBeenCalledTimes(1);
     expect(ctx.live.getState().devices?.[0]?.name).toBe('Sau reset');
+  });
+
+  it('learns the starting cursor from the server on the first connection, then catches up from it', async () => {
+    const ctx = setup({
+      signedIn: true,
+      get: async path => (path === '/api/live/events' ? { reset: true, events: [], cursor: 'b-5' } : path.startsWith('/api/live/events') ? { reset: false, events: [event('b-6')], cursor: 'b-6' } : { devices: [] }),
+    });
+    const onReset = vi.fn();
+    const seen: string[] = [];
+    ctx.live.onReset(onReset);
+    ctx.live.onEvent(e => seen.push(e.eventId));
+    await connect(ctx);
+    expect(onReset).not.toHaveBeenCalled(); // a fresh client has nothing to reload
+    ctx.socket().drop();
+    await vi.advanceTimersByTimeAsync(1000);
+    ctx.socket().open();
+    await vi.advanceTimersByTimeAsync(0);
+    ctx.socket().receive({ type: 'ready' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ctx.get).toHaveBeenCalledWith('/api/live/events?after=b-5');
+    expect(seen).toEqual(['b-6']);
   });
 
   it('does not ask for events as a guest', async () => {

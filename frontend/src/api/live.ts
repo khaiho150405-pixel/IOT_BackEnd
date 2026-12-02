@@ -266,15 +266,19 @@ export class LiveClient {
   }
 
   private async catchUp(): Promise<void> {
-    if (!this.cursor || !this.deps.session.getState().user) return;
+    if (!this.deps.session.getState().user) return;
+    const fresh = this.cursor === null;
     try {
-      const body = await this.deps.http.get<{ reset?: boolean; events?: LiveEvent[] }>(
-        `/api/live/events?after=${encodeURIComponent(this.cursor)}`);
+      // Without a cursor the server answers { reset: true, cursor }: that is where a new client starts.
+      const body = await this.deps.http.get<{ reset?: boolean; events?: LiveEvent[]; cursor?: string | null }>(
+        fresh ? '/api/live/events' : `/api/live/events?after=${encodeURIComponent(this.cursor as string)}`);
       if (body?.reset) {
-        this.cursor = null;
+        this.cursor = body.cursor ?? null;
         this.seen.clear();
-        void this.reloadSnapshot();
-        for (const handler of [...this.resetHandlers]) handler();
+        if (!fresh) {
+          void this.reloadSnapshot();
+          for (const handler of [...this.resetHandlers]) handler();
+        }
         return;
       }
       for (const event of body?.events ?? []) this.handleEvent(event);
