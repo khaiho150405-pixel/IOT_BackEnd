@@ -41,7 +41,11 @@ async function openRules(page: Page, openGuest: () => Promise<void>, signIn: () 
   await expect(page.getByRole('heading', { name: 'Luật tự động (nếu – thì)' })).toBeVisible();
 }
 
-test.afterEach(async () => { await clock({ reset: true }); });
+// Leave no rule behind: later specs reconnect the board and move the sensor.
+test.afterEach(async ({ page, sim }) => {
+  await clock({ reset: true });
+  await (await rulesApi(page.request, sim)).clear();
+});
 
 test.describe('luật tự động', () => {
   test('khách thấy yêu cầu đăng nhập', async ({ page, openGuest }) => {

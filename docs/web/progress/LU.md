@@ -1,51 +1,51 @@
-# Tiến độ gói LU (luật nếu–thì): TẠM DỪNG theo lệnh chủ
+# Tiến độ gói LU (luật nếu–thì)
 
-Nhánh `web/lu`, tách từ `feature/web-app` d82011d (đã có CB).
+Nhánh `web/lu`, tách từ `feature/web-app` d82011d (đã có CB). Tạm dừng theo lệnh chủ ở 79bf87a, làm tiếp ngày 03/12.
 
-## Đã xong (chưa chạy test, mới typecheck phần gateway)
-- **`backend/src/aiot/aiot.gateway.ts`:** thêm `sayText(deviceId, text)` ở cuối lớp, Dev đã duyệt. Board phải online và rảnh, không chờ; trả `{ delivered, reason: offline | busy | no_voice | interrupted }`. Không đụng luồng lượt hay timer.
-- **CB, thêm loại `rule`** (Dev đã duyệt):
-  - `alerts/entities.ts`: thêm kiểu `rule`;
-  - `AlertsService.notice(deviceId, message)`: một dòng đã đóng ngay, gửi qua `NotificationService.notify`, phát `alert.opened`;
-  - `features/alerts/format.ts` và `AlertsPage.tsx`: nhãn "Thông báo từ luật" kèm nội dung.
-- **`backend/src/web/rules/schema.ts`** (zod, mọi object `strict`):
-  - 3 loại điều kiện: `sensor` {quantity, operator `>`/`<`, threshold, holdSeconds}, `time` {time, days; rỗng = mỗi ngày}, `presence` {to: online/offline};
-  - 3 loại hành động: `led` {enabled}, `speak` {text}, `notify` {message};
-  - `RuleInput`/`RulePatch` (có `version`), `cooldownSeconds` (mặc định 300), `maxPerHour` (mặc định 6);
-  - hàm mô tả bằng tiếng Việt.
-- **`backend/src/web/rules/entities.ts`:**
-  - `web_rules`;
-  - `web_rule_runs`: id = `<ruleId>@<khóa kích hoạt>`, là khóa duy nhất của mỗi lần chạy; `result` gồm ok / unconfirmed / failed / skipped; có `ledConfirmed`.
-- **Migration `0080_rules`.**
+## Đã xong
+- **Mỗi luật = một điều kiện + một hành động** (`backend/src/web/rules/schema.ts`, zod, mọi object `strict`: loại hay trường lạ đều là 400 `VALIDATION` "Luật không hợp lệ: …", không lưu):
+  - điều kiện: `sensor` {quantity temperature/humidity, operator `>`/`<`, threshold trong dải đo, holdSeconds 0–3600}, `time` {time HH:MM giờ Việt Nam, days 0–6; rỗng = mỗi ngày}, `presence` {to online/offline};
+  - hành động: `led` {enabled}, `speak` {text ≤ 200}, `notify` {message ≤ 200};
+  - `cooldownSeconds` (mặc định 300), `maxPerHour` (mặc định 6); tối đa 20 luật mỗi thiết bị.
+- **Bảng** `web_rules`, `web_rule_runs` (migration `0080_rules`).
+- **`RulesService`** (`web/rules/rules.service.ts`):
+  - tick 1 giây theo `WebClock` (đồng hồ e2e);
+  - **sensor**: đọc `gateway.dashboardDevices()`; mẫu cũ (stale) hoặc board offline coi là sai; giữ đúng đủ `holdSeconds` thì chạy, **một lần cho mỗi đợt đúng**, về sai rồi đúng lại mới chạy tiếp;
+  - **time**: `nextRun` của HG (ngày rỗng = cả 7 ngày); trễ hơn 1 phút (máy chủ treo, đồng hồ nhảy) thì ghi `skipped` "Bỏ lỡ", không chạy muộn; đồng hồ lùi thì tính lại;
+  - **presence**: `gateway.onPresence` (kết luận của gateway, có từ CB).
+  - Mỗi lần kích hoạt chèn dòng run id `<rule>@<khóa kích hoạt>`: insert là khóa, nên một kích hoạt chạy tối đa một lần (kể cả hai tiến trình trên cùng DB).
+  - **Bỏ qua (`skipped`) kèm lý do**: sự kiện xảy ra trong lúc, hoặc 10 giây sau, hành động của chính luật đó (không tự lặp); còn trong thời gian chờ; đã chạy đủ `maxPerHour` trong một giờ qua.
+  - **Kết quả**: `ok`, `unconfirmed` (đèn đã gửi, không có ACK; không gửi lại), `failed` (offline, bận, không tạo được giọng, lỗi), `skipped`. `ledConfirmed` = ESP32 có xác nhận đèn hay không (null với hành động khác).
+  - Đèn qua `DeviceControlService.setLed` (actor system, requestId = id run); nói qua `gateway.sayText`; thông báo qua `AlertsService.notice` (hộp Cảnh báo, `NotificationService`).
+  - Khởi động lại: run còn `running` thành `unconfirmed`, không chạy lại.
+  - Mỗi thay đổi kết quả phát live `rule.ran`.
+- **API** `GET/POST/PATCH/DELETE /api/devices/:deviceId/rules[/:ruleId]`: GET `device:view` trả `{ now, rules, runs, limits }`; ghi cần `device:control` + `Idempotency-Key`; PATCH cần `version` (compare-and-set, 409 `VERSION_CONFLICT`). Thêm 4 dòng ma trận bảo mật.
+- **Màn "Luật tự động"** `/luat` (tab Thêm, sau Cảnh báo):
+  - ba bước **Chọn điều kiện → Chọn hành động → Xem trước** (câu "Nếu … thì …", thời gian chờ, nút Lưu); nút mẫu "bật đèn khi độ ẩm vượt ngưỡng đủ lâu" (độ ẩm > 85 % liên tục 60 giây → bật đèn) nhảy thẳng tới Xem trước;
+  - danh sách luật: dòng kết quả lần chạy cuối (Đã chạy / Chưa xác nhận / Lỗi / Bỏ qua + lý do, "Đèn: ESP32 đã xác nhận" hoặc "chưa được xác nhận"), tạm dừng / bật lại, xóa; "Lần chạy gần đây";
+  - tải lại khi có `rule.ran`; tài khoản chỉ xem không thấy bộ tạo luật; đủ trạng thái loading / disconnected / forbidden / empty.
 
-## Đang dở dang / bước kế
-1. **`rules.service.ts`:**
-   - CRUD có `version` (compare-and-set như HG), tối đa 20 luật mỗi thiết bị.
-   - Bộ chạy tick mỗi 1 giây theo `WebClock`:
-     - **sensor:** đọc `gateway.dashboardDevices()`, đếm thời gian giữ bằng `WebClock`, chỉ chạy khi chuyển từ sai sang đúng;
-     - **time:** dùng `nextRun` của HG, các ngày rỗng coi như đủ 7 ngày;
-     - **presence:** `gateway.onPresence`.
-   - Mỗi lần kích hoạt:
-     - chèn dòng run (khóa);
-     - bỏ qua (`skipped`, kèm lý do) nếu chính luật đang chạy (sự kiện do chính luật tạo ra), còn trong thời gian chờ, hoặc quá `maxPerHour`;
-     - còn lại thì chạy hành động: đèn qua `DeviceControlService.setLed` (ACK → ok và `ledConfirmed`; ACK_TIMEOUT → unconfirmed), nói qua `gateway.sayText`, thông báo qua `AlertsService.notice`;
-     - phát `rule.ran`.
-2. **`rules.controller.ts`:** `GET/POST/PATCH/DELETE /api/devices/:deviceId/rules`. GET cần `device:view`; các route còn lại cần `device:control` kèm `@Idempotent({ required: true })`. Thêm 4 dòng ma trận.
-3. **`rules.module.ts`:** import `AlertsModule`.
-4. **Unit:**
-   - `test/web/rules.test.ts`: 3 điều kiện × 3 hành động; ok / lỗi / bỏ qua; không tự lặp; thời gian chờ; giới hạn mỗi giờ; zod từ chối trường lạ;
-   - test `sayText` (online và rảnh, bận, offline);
-   - test `AlertsService.notice`;
-   - test nhãn "Thông báo từ luật" ở frontend.
-5. **Frontend `features/rules`:** ba bước Chọn điều kiện → Chọn hành động → Xem trước, ví dụ mẫu "bật đèn khi độ ẩm vượt ngưỡng đủ lâu", dòng kết quả. `nav` ở tab Thêm.
-6. **E2E `rules.spec.ts` (390):** đồng hồ e2e cho mốc giờ, chuỗi cảm biến giả lập, ngắt ESP32; 1 ảnh 390.
-7. `npm run check`, rebase `feature/web-app` mới nhất, worker_done.
+## Kiểm thử
+- **Unit backend `test/web/rules.test.ts` (11 ca):**
+  - zod từ chối 10 dạng sai (loại lạ, trường lạ, ngưỡng ngoài dải, giờ sai, ngày trùng, chữ rỗng / quá dài); giới hạn 20 luật; version compare-and-set;
+  - 3 điều kiện × 3 hành động: sensor → đèn (giữ 60 giây, một lần mỗi đợt, ACK), sensor → nói / thông báo; time → đèn / nói / thông báo theo thứ, nhảy giờ quá 1 phút ghi "Bỏ lỡ"; presence → thông báo / đèn / nói (offline: đèn và nói thất bại có lý do, thông báo vào hộp; online: nói);
+  - kết quả: ok, unconfirmed (ACK_TIMEOUT, không gửi lại, `ledConfirmed` false), failed (bận, không có giọng, offline), skipped;
+  - thời gian chờ; giới hạn mỗi giờ; không tự lặp (board rớt và nối lại trong lúc luật đang nói → `skipped`, chỉ nói 1 lần); hai bộ chạy trên cùng DB chỉ chạy 1 lần; luật tạm dừng không chạy;
+  - `gateway.sayText`: online và rảnh → nói, OLED hiện câu; đang bận → `busy`; offline → `offline`; sau đó rảnh lại.
+  - `AlertsService.notice` được kiểm qua thông báo của luật (dòng `rule`, `in_app`, phát `alert.opened`).
+- **Unit frontend `features/rules/rules.test.tsx` (7 ca):** câu xem trước của 3 × 3 loại; mẫu qua ba bước rồi lưu với Idempotency-Key; tạo time → notify từng bước (nút Tiếp bị chặn khi bước có lỗi); dòng kết quả ok / lỗi / bỏ qua / chưa xác nhận kèm trạng thái đèn; tài khoản chỉ xem; 403; nhãn "Thông báo từ luật" trên màn Cảnh báo.
+- **E2E `frontend/e2e/rules.spec.ts` (390):** khách cần đăng nhập; mẫu qua 3 bước (giữ rút còn 3 giây) + chuỗi cảm biến 90 % → bật đèn có ACK, giữ cao không chạy thêm, bố cục, axe, ảnh 390; ngắt ESP32 → thông báo vào hộp Cảnh báo với nhãn "Thông báo từ luật", luật đèn khi offline ghi lỗi; mốc giờ theo đồng hồ e2e → nói (ok hoặc lỗi có lý do tùy stub TTS), nối lại hai lần trong thời gian chờ → lần sau bỏ qua có lý do.
+- Ảnh 390: `frontend/e2e-screenshots/390-luat.png` (git bỏ qua).
 
 ## Lệnh chạy lại
-- `npm --prefix backend run typecheck`, `npm --prefix backend test`, `npm --prefix frontend test`.
-- E2E: `AIOT_E2E_LOCK=F:/HK1_Nam04/IOT/.e2e.lock npm run check` (tự lấy khóa và chỉ gỡ khóa của mình).
+- `npm --prefix backend test`, `npm --prefix frontend test`.
+- E2E: `AIOT_E2E_LOCK=F:/HK1_Nam04/IOT/.e2e.lock npm run check` (tự chờ, lấy và chỉ gỡ khóa của mình).
 
 ## Lệch PLAN (Dev đã duyệt)
-- Sửa ngoài danh sách LU:
-  - `aiot.gateway.ts`: thêm `sayText`, khối riêng ở cuối lớp;
-  - CB: loại `rule` (`alerts/entities.ts`, `AlertsService.notice`, `features/alerts/format.ts`, `AlertsPage.tsx`).
+- Sửa ngoài danh sách LU, chỉ thêm, không đổi hành vi cũ:
+  - `backend/src/aiot/aiot.gateway.ts`: thêm `sayText(deviceId, text)`, khối riêng ở cuối lớp. Board phải online và rảnh, không chờ; trả `{ delivered, reason: offline | busy | no_voice | interrupted }`. Không đụng luồng lượt hay timer.
+  - CB thêm loại `rule`: `alerts/entities.ts` (kiểu), `AlertsService.notice` (một dòng đóng ngay, gửi qua `NotificationService.notify`, phát `alert.opened`), `features/alerts/format.ts` và `AlertsPage.tsx` (nhãn "Thông báo từ luật" kèm nội dung).
+- Kết quả "lỗi" trong PLAN là `failed`; thêm `unconfirmed` cho đèn không có ACK (như HG).
+- Trạng thái của bộ chạy (đợt đúng của cảm biến, mốc giờ kế) nằm trong RAM: sau khởi động lại, một điều kiện cảm biến đang đúng sẽ đếm giữ lại từ đầu; mốc giờ bị lỡ trong lúc tắt máy không được ghi (khác lịch HG ghi "missed").
+- Không có sự kiện live riêng cho thêm/sửa/xóa luật (danh sách `LiveEventType` không thuộc gói); màn tự tải lại sau thao tác của chính nó.
+- Test sayText đặt trong `test/web/rules.test.ts` (không sửa `test/gateway.test.ts`).
