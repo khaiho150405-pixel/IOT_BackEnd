@@ -6,14 +6,31 @@ Mọi kiểm thử tự động chạy trên laptop phát triển với backend 
 
 ## Lần chạy tổng
 
-> **CHƯA CHẠY.** Chờ gói PS merge, rồi rebase và chạy `npm run check:full` (360/390/1440) một lần dưới khóa e2e. Kết quả điền ở đây.
+Nhánh `web/qa`, rebase trên `feature/web-app` 162150e (đã có PS, toàn bộ Mức 1 và Mức 2). Chromium 159.0.8154.6 (Playwright), một worker, dưới khóa e2e.
 
-| Bước | 360 | 390 | 1440 |
-|---|---|---|---|
-| lint, typecheck, unit backend, unit frontend, build, check:public, e2e backend | (chạy một lần) | | |
-| e2e frontend | | | |
+**Lần 1: `npm run check:full` (360/390/1440)**
 
-Lần chạy gần nhất đã có (gói LU, `feature/web-app` 00a9802, chỉ 390): unit backend 206/206, unit frontend 142/142, e2e backend 4/4, e2e 390 50/51 (ca hỏng là ca luật, đã sửa, `rules.spec.ts` sau sửa 4/4).
+| Bước | Kết quả |
+|---|---|
+| lint backend, lint frontend, typecheck backend, typecheck frontend | Xanh |
+| unit backend | 216/216 |
+| unit frontend | 151/151 |
+| build frontend, build backend, check:public | Xanh |
+| e2e backend | 4/4 |
+| e2e frontend, 58 ca mỗi kích thước (174 lượt) | 164 đạt, 4 bỏ qua có chủ ý (đo độ trễ và offline chỉ chạy ở 390), **6 hỏng**: `push.spec` "đăng xuất gỡ đăng ký" (360, 1440), `alerts.spec` "tách mạng ESP32" (390, 1440), `rules.spec` "ngắt ESP32 → thông báo" (390, 1440) |
+
+Cả 6 lần hỏng là lỗi của test khi chạy liền ba kích thước, không phải lỗi sản phẩm (chi tiết ở "Lỗi đã sửa"). Theo kích thước: 360: 55 đạt, 2 bỏ qua, 1 hỏng; 390: 56 đạt, 2 hỏng; 1440: 53 đạt, 2 bỏ qua, 3 hỏng. Hai ca cảnh báo/luật chỉ hỏng sau khi lượt 360 đã làm lịch sử cảnh báo dài ra.
+
+**Lần 2 (sau khi sửa test):**
+- Chạy lại cả e2e frontend ba kích thước: Claude Code dừng tiến trình vì máy thiếu RAM khi đang ở 360 (Chromium sập, các ca sau đó báo 0 ms). Không phải lỗi mã.
+- Theo hướng dẫn của điều phối, chạy theo nhóm: `alerts.spec.ts`, `push.spec.ts`, `rules.spec.ts` ở 360/390/1440: **33/33 đạt** (6,8 phút).
+- Các spec còn lại không đổi gì so với lần 1, nơi chúng đã đạt ở cả ba kích thước.
+
+## Lỗi đã sửa (gói QA, chỉ sửa test, mỗi lỗi < 20 dòng)
+
+1. **`frontend/e2e/push.spec.ts`, "đăng xuất gỡ đăng ký":** trang chuyển sang view khách (và hủy đăng ký trong trình duyệt) trước khi yêu cầu đăng xuất tới máy chủ, nên hỏi `/api/push/subscriptions/:id` ngay lúc đó đôi khi vẫn được 200. Sửa: chờ (poll) tới khi được 404. Máy chủ vẫn gỡ đăng ký đúng khi nhận yêu cầu đăng xuất.
+2. **`frontend/e2e/alerts.spec.ts`:** đếm cảnh báo mới bằng "số dòng sau − số dòng trước" trên trang lịch sử 30 dòng; khi lịch sử dài hơn một trang (sau một lượt kích thước), cảnh báo mới đẩy một dòng cũ ra khỏi trang nên hiệu số là 0. Sửa: đếm các id chưa có trước đó.
+3. **`frontend/e2e/rules.spec.ts` (gói LU của chính worker này):** ca mốc giờ để đồng hồ e2e ở năm 2027 trong lúc ngắt board, tạo cảnh báo mang ngày 2027 xếp trên mọi cảnh báo sau đó; ca "ngắt ESP32 → thông báo" lấy dòng đầu tiên nên đọc nhầm. Sửa: trả đồng hồ thật trước khi ngắt board, và tìm thông báo theo nội dung.
 
 ## Kết quả theo ca SPEC 8
 

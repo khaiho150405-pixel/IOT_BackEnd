@@ -31,7 +31,7 @@ Rà bằng đọc code trên `feature/web-app` c485247 (NB…LU, AI), rà lại 
 | 24 | Endpoint Push chống SSRF: chỉ HTTPS 443 của FCM/Mozilla/WNS/Apple, chặn IP nội bộ sau phân giải DNS, không theo chuyển hướng | PASS | `push/endpoint.ts`, `push/sender.ts`; `push.test.ts` |
 | 23 | Giới hạn tốc độ gửi lệnh REST theo tài khoản | GHI CHÚ (Thấp) | Xem L2 |
 
-**Tóm tắt:** 23 PASS, 1 FAIL mức Trung bình (Dev chấp nhận có điều kiện), 1 ghi chú mức Thấp. Không có lỗi Chặn hay Cao.
+**Tóm tắt:** 23 PASS, 1 FAIL mức Trung bình (Dev chấp nhận có điều kiện), 2 ghi chú mức Thấp (L2, L3). Không có lỗi Chặn hay Cao.
 
 **L3 · Thấp (ghi chú) · Quyền 600 của khóa VAPID không có tác dụng trên Windows.** Node bỏ qua mode trên NTFS; tệp được bảo vệ bằng quyền thư mục người dùng chứa `backend\data`. Không đưa thư mục này cho người khác (như L1).
 
