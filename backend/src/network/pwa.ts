@@ -174,5 +174,27 @@ self.addEventListener('fetch', event => {
       .then(response => response || new Response('', { status: 504 })));
   }
 });
+
+// Web Push (PS): the lock screen only says there is a room alert; details stay in the app.
+self.addEventListener('push', event => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (error) { data = {}; }
+  const title = typeof data.title === 'string' && data.title ? data.title.slice(0, 80) : 'Có cảnh báo phòng';
+  const url = typeof data.url === 'string' && data.url.startsWith('/app/') ? data.url : '/app/canh-bao';
+  event.waitUntil(self.registration.showNotification(title, {
+    body: typeof data.body === 'string' ? data.body.slice(0, 160) : '',
+    tag: typeof data.tag === 'string' ? data.tag.slice(0, 64) : 'aiot-alert',
+    icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { url },
+  }));
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || '/app/canh-bao';
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(windows => {
+    const open = windows.find(client => new URL(client.url).origin === location.origin);
+    if (open) return open.focus().then(client => client.navigate(url).catch(() => client));
+    return self.clients.openWindow(url);
+  }));
+});
 `;
 }

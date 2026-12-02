@@ -1,4 +1,6 @@
 import type { NavItem } from '../../app/featureTypes';
 
-/** Stub from NF. The package that owns this feature adds its menu entries here. */
-export const navItems: NavItem[] = [];
+/** PS: "Thông báo" under "Thêm" on phones, next to Cảnh báo. */
+export const navItems: NavItem[] = [
+  { id: 'push', label: 'Thông báo', path: '/thong-bao', icon: '◉', tab: 'more', order: 12 },
+];
