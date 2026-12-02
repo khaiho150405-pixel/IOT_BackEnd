@@ -2,13 +2,16 @@ import type { AuthUser } from './types';
 import { ApiError, mapError } from './errors';
 
 /**
- * Temporary session: the existing API tokens, kept in memory only (a page reload means signing
- * in again). BM replaces the inside with the refresh cookie; the surface below stays the same.
+ * Web session (BM): the refresh token lives in the HttpOnly cookie `__Secure-aiot_rt` that only
+ * /api/auth/web/* receives; scripts never see it. The access token (15 min) is kept in memory
+ * only. On start the session restores itself from the cookie, so a page reload keeps you signed in.
  */
 export interface SessionState {
   user: AuthUser | null;
   /** Bumps on every token change so listeners can resend credentials (live socket). */
   version: number;
+  /** True until the first restore from the cookie has finished (avoid showing "signed out" too early). */
+  restoring?: boolean;
 }
 
 export interface SessionApi {
@@ -16,36 +19,38 @@ export interface SessionApi {
   subscribe(listener: () => void): () => void;
   login(username: string, password: string): Promise<AuthUser>;
   logout(): Promise<void>;
-  /** A valid access token, refreshing first when it is about to expire; null for guests. */
+  /** A valid access token, refreshing first when it is about to expire; null for guests. Waits for the restore. */
   getAccessToken(): Promise<string | null>;
   /** Forces one refresh. Concurrent callers share the same request. */
   refresh(): Promise<string | null>;
 }
 
-interface Tokens { accessToken: string; refreshToken: string; expiresIn: number; user: AuthUser }
+interface WebTokens { accessToken: string; expiresIn: number; user: AuthUser }
 
 const EARLY_REFRESH_MS = 20_000;
+const BASE = '/api/auth/web';
 
-export function createSession(fetchImpl: typeof fetch = (...args) => fetch(...args)): SessionApi {
-  let tokens: Tokens | null = null;
-  let expiresAt = 0;
-  let state: SessionState = { user: null, version: 0 };
+export function createSession(fetchImpl: typeof fetch = (...args) => fetch(...args), options: { restore?: boolean } = {}): SessionApi {
+  let token: { value: string; expiresAt: number } | null = null;
+  let state: SessionState = { user: null, version: 0, restoring: options.restore !== false };
   let inFlight: Promise<string | null> | null = null;
   const listeners = new Set<() => void>();
 
   const publish = (user: AuthUser | null) => {
-    state = { user, version: state.version + 1 };
+    state = { user, version: state.version + 1, restoring: false };
     for (const listener of [...listeners]) listener();
   };
 
-  const post = async (path: string, body: unknown): Promise<unknown> => {
+  const post = async (path: string, body: unknown = {}): Promise<unknown> => {
     let response: Response;
     try {
-      response = await fetchImpl(path, {
+      // Same origin: the browser sends the cookie and the Origin header the server checks.
+      response = await fetchImpl(`${BASE}/${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
         cache: 'no-store',
+        credentials: 'same-origin',
       });
     } catch {
       throw new ApiError('NETWORK', 'Network error');
@@ -55,25 +60,23 @@ export function createSession(fetchImpl: typeof fetch = (...args) => fetch(...ar
     return payload;
   };
 
-  const adopt = (next: Tokens) => {
-    tokens = next;
-    expiresAt = Date.now() + next.expiresIn * 1000;
+  const adopt = (next: WebTokens) => {
+    token = { value: next.accessToken, expiresAt: Date.now() + next.expiresIn * 1000 };
     publish(next.user);
   };
 
   const runRefresh = async (): Promise<string | null> => {
-    const current = tokens;
-    if (!current) return null;
     try {
-      adopt((await post('/api/auth/refresh', { refreshToken: current.refreshToken })) as Tokens);
-      return tokens?.accessToken ?? null;
+      adopt((await post('refresh')) as WebTokens);
+      return token?.value ?? null;
     } catch (error) {
-      // A rejected refresh token ends the session; a network failure keeps it for the next try.
-      if (error instanceof ApiError && error.code === 'UNAUTHENTICATED') {
-        tokens = null;
-        publish(null);
+      // No cookie or a rejected one ends the session; a network failure keeps it for the next try.
+      if (error instanceof ApiError && (error.code === 'UNAUTHENTICATED' || error.code === 'FORBIDDEN')) {
+        token = null;
+        if (state.user || state.restoring) publish(null);
         return null;
       }
+      if (state.restoring) { state = { ...state, restoring: false, version: state.version + 1 }; for (const l of [...listeners]) l(); }
       throw error;
     }
   };
@@ -83,6 +86,9 @@ export function createSession(fetchImpl: typeof fetch = (...args) => fetch(...ar
     return inFlight;
   };
 
+  // Restore the sign-in from the cookie (page reload, reopened PWA).
+  if (options.restore !== false) refresh().catch(() => { /* offline: stays signed out */ });
+
   return {
     getState: () => state,
     subscribe(listener) {
@@ -90,24 +96,25 @@ export function createSession(fetchImpl: typeof fetch = (...args) => fetch(...ar
       return () => { listeners.delete(listener); };
     },
     async login(username, password) {
-      adopt((await post('/api/auth/login', { username, password })) as Tokens);
+      adopt((await post('login', { username, password })) as WebTokens);
       return state.user as AuthUser;
     },
     async logout() {
-      const current = tokens;
-      tokens = null;
+      const hadSession = !!token || !!state.user;
+      token = null;
       publish(null);
-      if (current) {
-        try { await post('/api/auth/logout', { refreshToken: current.refreshToken }); } catch { /* the token expires on its own */ }
+      if (hadSession) {
+        try { await post('logout'); } catch { /* the server ends it on expiry */ }
       }
     },
     async getAccessToken() {
-      if (!tokens) return null;
+      if (inFlight && !token) return inFlight.catch(() => null);
+      if (!token) return null;
       // A network failure during refresh keeps the old token: it may still be valid.
-      const stale = () => tokens?.accessToken ?? null;
+      const stale = () => token?.value ?? null;
       if (inFlight) return inFlight.catch(stale);
-      if (expiresAt - Date.now() < EARLY_REFRESH_MS) return refresh().catch(stale);
-      return tokens.accessToken;
+      if (token.expiresAt - Date.now() < EARLY_REFRESH_MS) return refresh().catch(stale);
+      return token.value;
     },
     refresh,
   };
