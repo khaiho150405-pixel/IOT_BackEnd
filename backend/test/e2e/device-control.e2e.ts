@@ -34,7 +34,8 @@ test('e2e DK: diagnostics, LED with idempotency, music play/stop, busy and offli
   assert.equal(mine.bootAtEstimated, true);
   assert.ok(mine.bootAt && mine.sampledAt);
   const guest = JSON.stringify(await (await fetch(`${baseUrl}/api/public/devices`)).json());
-  for (const field of ['rssiDbm', 'uptimeMs', 'bootAt', 'resetReason', 'sampledAt', 'playing']) assert.ok(!guest.includes(field), `guest view must not have ${field}`);
+  assert.equal(mine.ledAckAt, null, 'no LED ACK yet');
+  for (const field of ['rssiDbm', 'uptimeMs', 'bootAt', 'resetReason', 'sampledAt', 'playing', 'ledAckAt']) assert.ok(!guest.includes(field), `guest view must not have ${field}`);
 
   // A reconnect with uptime still increasing is not a boot; a reboot reports the new reason.
   const bootBefore = mine.bootAt;
@@ -48,8 +49,12 @@ test('e2e DK: diagnostics, LED with idempotency, music play/stop, busy and offli
 
   // LED: the same Idempotency-Key runs once and replays the answer.
   const key = randomUUID();
+  const sent = Date.now();
   const first = await post('led', { enabled: true }, key);
   assert.equal(first.status, 201);
+  // G1 measuring mode: the owner view stamps when the ACK arrived.
+  const ackAt = Date.parse((await mineNow()).ledAckAt);
+  assert.ok(ackAt >= sent && ackAt <= Date.now(), 'ledAckAt is the ACK receive time');
   const second = await post('led', { enabled: true }, key);
   assert.equal(second.headers.get('idempotent-replayed'), 'true');
   assert.equal((await second.json()).ledEnabled, true);

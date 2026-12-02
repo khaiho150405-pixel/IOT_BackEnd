@@ -5,6 +5,7 @@ import { AuthService } from '../../auth/auth.service';
 import type { AuthUser } from '../../auth/auth.service';
 import { DatabaseService } from '../db/database.service';
 import { WebError, deviceError } from '../errors';
+import { recordLedAck } from './ack-times';
 import type { BootEvent, DeviceDiagnosticsState } from './diagnostics';
 
 /** Who is asking, for the audit log, and the request's Idempotency-Key (if any). */
@@ -38,6 +39,7 @@ export class DeviceControlService implements OnApplicationBootstrap {
     const entry = this.entry(context, enabled ? 'led:on' : 'led:off', deviceId);
     try {
       const result = await this.gateway.setDashboardLed(deviceId, enabled);
+      recordLedAck(deviceId);
       void this.auth.audit(entry);
       return result;
     } catch (error) {

@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { AuthService, AuthUser } from '../auth/auth.service';
 import { AiotGateway } from './aiot.gateway';
+import { ledAckView } from '../web/device-control/ack-times';
 import { diagnosticsView } from '../web/device-control/diagnostics';
 
 /** Devices a user may see: registry (names, rooms) merged with live gateway state and the user's rights. */
@@ -20,8 +21,8 @@ export class DevicesService {
     const live = new Map(this.gateway.dashboardDevices().map(d => [d.id, d]));
     return known.filter(d => access.has(d.id)).map(d => ({
       ...(live.get(d.id) ?? { id: d.id, connected: false, busy: false, ledEnabled: undefined, sensor: this.lastReading(d.id), alerts: [] }),
-      // Owner-only diagnostics (RSSI, uptime, boot, reset reason); the public view never carries them.
-      ...(user.role === 'owner' || user.role === 'admin' ? diagnosticsView(this.gateway.diagnostics.get(d.id)) : {}),
+      // Owner-only diagnostics (RSSI, uptime, boot, reset reason, last LED ACK); the public view never carries them.
+      ...(user.role === 'owner' || user.role === 'admin' ? { ...diagnosticsView(this.gateway.diagnostics.get(d.id)), ...ledAckView(d.id) } : {}),
       name: d.name, roomId: d.roomId, lastSeenAt: d.lastSeenAt,
       canControl: access.get(d.id)!.control, canChat: access.get(d.id)!.chat,
     }));
