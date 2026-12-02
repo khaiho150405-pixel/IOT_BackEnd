@@ -76,6 +76,7 @@ export const MATRIX: MatrixRow[] = [
   { route: 'POST /api/devices/:deviceId/music/stop', access: 'device:control', body: {}, expect: gated(400) },
   { route: 'GET /api/devices/:deviceId/history', access: 'device:view', expect: gated(200) },
   { route: 'GET /api/mobile/devices/:deviceId/history', access: 'device:view', expect: gated(200) },
+  { route: 'GET /api/devices/:deviceId/history.csv', access: 'device:view', path: '/api/devices/desk/history.csv?range=7d', expect: gated(200) },   // MT
   { route: 'PATCH /api/devices/:deviceId', access: 'device:manage', body: {}, expect: gated(200) },
   { route: 'GET /api/alerts/settings', access: 'authenticated', expect: gated(200) },
   { route: 'POST /api/alerts/settings', access: 'device:manage', body: {}, expect: gated(201) },
