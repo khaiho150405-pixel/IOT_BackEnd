@@ -1,9 +1,11 @@
+import { useLocation } from 'react-router-dom';
 import './room.css';
 import { useConnection, useDevices, useSession } from '../../api/services';
 import type { DeviceView } from '../../api/types';
 import { ScreenState, StatusBadge, formatAge, formatDateTime, formatNumber, formatTime } from '../../ui';
 import { ControlPanel } from '../control/ControlPanel';
 import { formatUptime } from './format';
+import { LatencyPanel } from '../latency/LatencyPanel';
 
 function ledText(device: DeviceView): string {
   if (device.connected === false && device.ledEnabled === undefined) return 'Chưa rõ';
@@ -63,6 +65,8 @@ function DiagnosticsCard({ device }: { device: DeviceView }) {
 export function RoomPage() {
   const { signedIn } = useSession();
   const { devices, primary, live } = useDevices();
+  // Latency measuring mode (G1): /app/?do-tre=1
+  const measuring = new URLSearchParams(useLocation().search).get('do-tre') === '1';
 
   if (devices === null) {
     return live.server === 'offline'
@@ -78,6 +82,7 @@ export function RoomPage() {
         <StatusCard device={primary} />
         <div className="room-control"><ControlPanel device={primary} /></div>
         {signedIn && primary.sampledAt !== undefined && <DiagnosticsCard device={primary} />}
+        {signedIn && measuring && <LatencyPanel device={primary} />}
       </div>
     </div>
   );

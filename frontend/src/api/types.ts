@@ -39,6 +39,8 @@ export interface DeviceView {
   sampledAt?: string | null;
   /** True: `bootAt` is receive time minus uptime, not a clock reading from the board. */
   bootAtEstimated?: boolean;
+  /** When the backend received the board's last LED ACK (owner view; latency mode G1). */
+  ledAckAt?: string | null;
   /** Song playing now (from the app or a voice turn); ids are null for a voice turn's song. */
   playing?: { playbackId: string | null; trackId: string | null; title: string | null } | null;
 }
