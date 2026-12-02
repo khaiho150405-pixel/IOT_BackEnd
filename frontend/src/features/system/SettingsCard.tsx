@@ -5,11 +5,15 @@ import { useCommand } from '../../api/useCommand';
 import { Button, StatusBadge, formatDateTime } from '../../ui';
 import type { Draft } from './format';
 import { PROVIDER_LABELS, confidenceText, fallbackLabel, fromDraft, sameValues, toDraft, voiceLabel } from './format';
-import type { ProviderChoice, SettingsView } from './types';
+import type { Effective, ProviderChoice, SettingsView } from './types';
 
 /** Giá trị máy chủ đang dùng cho lượt kế tiếp (sau khi lưu, đọc lại từ phản hồi của máy chủ). */
-function EffectiveValues({ view }: { view: SettingsView }) {
-  const { values, effective } = view;
+function EffectiveValues({ view, live }: { view: SettingsView; live?: LiveStatus }) {
+  const { values } = view;
+  // Số đo mới nhất (đọc lại mỗi 5 giây) thắng bản đọc lúc mở trang, khi cùng phiên bản cài đặt.
+  const current = live && live.version === view.version ? live : undefined;
+  const effective = current?.effective ?? view.effective;
+  const voiceNote = current ? current.voiceNote : view.voiceNote;
   return (
     <div className="sys-effective stack" data-testid="settings-effective" aria-labelledby="settings-effective-title">
       <h4 id="settings-effective-title">
@@ -30,7 +34,7 @@ function EffectiveValues({ view }: { view: SettingsView }) {
       {effective.gemini.reason && effective.gemini.reason !== effective.reason && (
         <p className="muted" data-testid="gemini-reason">Gemini: {effective.gemini.reason}</p>
       )}
-      {view.voiceNote && <p className="sys-reason" data-testid="voice-note"><span aria-hidden="true">! </span>{view.voiceNote}</p>}
+      {voiceNote && <p className="sys-reason" data-testid="voice-note"><span aria-hidden="true">! </span>{voiceNote}</p>}
     </div>
   );
 }
@@ -44,8 +48,12 @@ function Switch({ label, checked, onChange, testId }: { label: string; checked: 
   );
 }
 
+/** Phần "đang dùng" lấy từ GET /system/metrics (cập nhật liên tục). */
+export interface LiveStatus { version: number; effective: Effective; voiceNote: string | null }
+
 interface Props {
   view: SettingsView;
+  live?: LiveStatus;
   /** Máy chủ trả về cài đặt mới sau khi lưu. */
   onSaved(view: SettingsView): void;
   /** Phiên bản đã cũ (409): tải lại giá trị mới. */
@@ -55,7 +63,7 @@ interface Props {
 /**
  * Form cài đặt trợ lý. Gửi kèm phiên bản đang xem; lưu xong hiện đúng giá trị máy chủ trả về.
  */
-export function SettingsCard({ view, onSaved, onConflict }: Props) {
+export function SettingsCard({ view, live, onSaved, onConflict }: Props) {
   const http = useHttp();
   const command = useCommand<SettingsView>(http);
   // Bản nháp gắn với phiên bản đang xem: lưu xong hoặc tải lại (phiên bản đổi) thì lấy lại giá trị máy chủ.
@@ -88,7 +96,7 @@ export function SettingsCard({ view, onSaved, onConflict }: Props) {
   return (
     <section className="card stack" aria-labelledby="settings-title">
       <h3 id="settings-title">Cài đặt trợ lý</h3>
-      <EffectiveValues view={view} />
+      <EffectiveValues view={view} live={live} />
       <form className="stack" onSubmit={event => { void submit(event); }} aria-label="Đổi cài đặt trợ lý" noValidate>
         <div className="field">
           <label htmlFor="sys-provider">Bộ não trợ lý</label>

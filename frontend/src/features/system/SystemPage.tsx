@@ -186,7 +186,7 @@ export function SystemPage() {
         {settings.kind === 'ready' ? (
           <div className="stack">
             {notice && <p className="sys-notice" data-tone="ok" role="status" data-testid="settings-saved">✓ {notice}</p>}
-            <SettingsCard view={settings.data}
+            <SettingsCard view={settings.data} live={data.assistant}
               onSaved={view => {
                 setSettings({ kind: 'ready', data: view });
                 setNotice(`Đã lưu phiên bản ${view.version}. Lượt kế tiếp dùng cài đặt này.`);

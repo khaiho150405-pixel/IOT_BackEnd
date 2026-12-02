@@ -144,7 +144,9 @@ describe('SystemPage', () => {
   });
 
   it('explains a missing voice bridge and refuses bad input before sending', async () => {
-    const ctx = setup({ fetch: api({ settings: () => jsonResponse(200, settings({ voiceNote: 'Cầu nối giọng nói không trả lời nên chưa tạo được giọng đọc trên máy.' })) }) });
+    // The live numbers (every 5 s) win over the settings read when the page opened.
+    const note = 'Cầu nối giọng nói không trả lời nên chưa tạo được giọng đọc trên máy.';
+    const ctx = setup({ fetch: api({ metrics: () => jsonResponse(200, metrics({ assistant: { ...metrics().assistant, voiceNote: note } })) }) });
     ctx.renderUi(<SystemPage />);
     expect((await screen.findByTestId('voice-note')).textContent).toContain('chưa tạo được giọng đọc');
     fireEvent.change(screen.getByLabelText('Tên gọi để đánh thức'), { target: { value: '' } });
