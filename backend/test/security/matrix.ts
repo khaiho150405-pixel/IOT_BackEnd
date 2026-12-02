@@ -70,6 +70,10 @@ export const MATRIX: MatrixRow[] = [
   { route: 'POST /api/devices/:deviceId/text', access: 'device:chat', body: { text: 'xin chào' }, expect: gated(404) },
   { route: 'POST /api/dashboard/devices/:deviceId/text', access: 'device:chat', body: { text: 'xin chào' }, expect: gated(404) },
   { route: 'POST /api/mobile/devices/:deviceId/text', access: 'device:chat', body: { text: 'xin chào' }, expect: gated(404) },
+  { route: 'GET /api/devices/:deviceId/music/tracks', access: 'device:view', expect: gated(200) },
+  // Without an Idempotency-Key the new music routes answer 400 after the gate: that proves the account passed it.
+  { route: 'POST /api/devices/:deviceId/music/play', access: 'device:control', body: { trackId: 'khong-co' }, expect: gated(400) },
+  { route: 'POST /api/devices/:deviceId/music/stop', access: 'device:control', body: {}, expect: gated(400) },
   { route: 'GET /api/devices/:deviceId/history', access: 'device:view', expect: gated(200) },
   { route: 'GET /api/mobile/devices/:deviceId/history', access: 'device:view', expect: gated(200) },
   { route: 'PATCH /api/devices/:deviceId', access: 'device:manage', body: {}, expect: gated(200) },
