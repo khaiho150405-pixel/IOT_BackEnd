@@ -93,6 +93,8 @@ export class AiotGateway implements OnModuleDestroy {
   private music = new MusicLibrary();
   /** Uptime, RSSI and reset reason of every board; DeviceControlService stores what it emits. */
   readonly diagnostics = new DeviceDiagnostics();
+  /** Package CB: told when this gateway concludes a board is online (hello) or offline (link closed or heartbeat lost). */
+  private presenceListeners: Array<(deviceId: string, online: boolean) => void> = [];
   constructor(
     @Inject(AiotService) private ai: AiotService,
     @Inject(HistoryStore) private history: HistoryStore,
@@ -185,9 +187,18 @@ ${alert.message}`);
         // A replaced (stale) connection must not report the device offline.
         const replaced = [...this.sessions].some(other => other.id === session.id);
         if (session.id && !replaced) this.mqtt?.publishState(session.id, { connected: false });
+        // Not when the backend itself shuts down: the board did not go offline.
+        if (session.id && !replaced && !this.closing) this.emitPresence(session.id, false);
       });
       ws.on('error', () => ws.terminate());
     });
+  }
+
+  onPresence(listener: (deviceId: string, online: boolean) => void) { this.presenceListeners.push(listener); }
+  private emitPresence(deviceId: string, online: boolean) {
+    for (const listener of this.presenceListeners) {
+      try { listener(deviceId, online); } catch (error) { console.warn(`Presence listener failed: ${(error as Error).message}`); }
+    }
   }
 
   /** MIC_DEBUG=1: once per second, the microphone level the detector sees (compare with VAD_RMS). */
@@ -277,6 +288,7 @@ ${alert.message}`);
       s.supportsCountdown = message.countdown === true || s.ledKnown;
       clearTimeout(s.readyTimer);
       console.log(`Device hello accepted: ${s.id}`);
+      this.emitPresence(s.id!, true);
       // Register new devices so owners/admins can name them and grant access.
       void this.auth?.touchDevice(s.id!).catch(error => console.warn(`Device registry failed: ${(error as Error).message}`));
       this.sendListening(s);

@@ -24,6 +24,7 @@ export interface HistoryPoint {
   samples: number;
 }
 export type AlertListener = (deviceId: string, alert: ActiveAlert, raised: boolean) => void;
+export type SettingsListener = (settings: AlertSettings) => void;
 
 export const HISTORY_RANGES = {
   '1h': { ms: 3_600_000, bucketMinutes: 1 },
@@ -125,6 +126,7 @@ export class SensorMonitor implements OnModuleInit, OnModuleDestroy {
   private buckets = new Map<string, Bucket>();
   private alertState = new Map<string, Map<AlertKind, KindState>>();
   private listeners: AlertListener[] = [];
+  private settingsListeners: SettingsListener[] = [];
   private pruneTimer?: NodeJS.Timeout;
   private writes: Promise<unknown> = Promise.resolve();
   private readonly keepDays = envNumber('SENSOR_HISTORY_DAYS', 30);
@@ -155,19 +157,30 @@ export class SensorMonitor implements OnModuleInit, OnModuleDestroy {
   }
 
   onAlert(listener: AlertListener) { this.listeners.push(listener); }
+  /** Called after every accepted settings change (package CB stores them in SQLite). */
+  onSettings(listener: SettingsListener) { this.settingsListeners.push(listener); }
   getSettings(): AlertSettings { return { ...this.settings }; }
 
   /** Applies new limits (validated), saves them, and re-checks the active alerts right away. */
   updateSettings(input: unknown): AlertSettings {
-    this.settings = validateAlertSettings(this.settings, input);
+    this.applySettings(validateAlertSettings(this.settings, input));
     if (this.settingsFile) writeFileSync(this.settingsFile, JSON.stringify(this.settings, null, 2));
+    for (const listener of this.settingsListeners) {
+      try { listener(this.getSettings()); }
+      catch (error) { console.warn(`[Sensor] Settings listener failed: ${(error as Error).message}`); }
+    }
+    return this.getSettings();
+  }
+
+  /** Limits already checked by validateAlertSettings (e.g. read back from the database): no file write, no listeners. */
+  applySettings(settings: AlertSettings) {
+    this.settings = { ...settings };
     for (const [deviceId, kinds] of this.alertState) {
       for (const [kind, state] of kinds) {
         state.pendingSince = undefined;
         if (state.active && (!this.settings.enabled || !this.violates(kind, state.active.value, true))) this.clear(deviceId, kind, state);
       }
     }
-    return this.getSettings();
   }
 
   activeAlerts(deviceId: string): ActiveAlert[] {
@@ -257,7 +270,8 @@ export class SensorMonitor implements OnModuleInit, OnModuleDestroy {
       const value = kind.startsWith('temperature') ? temperature : humidity;
       const state = kinds.get(kind) ?? kinds.set(kind, {}).get(kind)!;
       if (state.active) {
-        if (this.violates(kind, value, true)) { state.active.value = value; continue; }
+        state.active.value = value; // on clearing: the reading that is back inside (audit, listeners)
+        if (this.violates(kind, value, true)) continue;
         this.clear(deviceId, kind, state);
         continue;
       }
