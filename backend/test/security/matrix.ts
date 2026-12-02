@@ -87,6 +87,11 @@ export const MATRIX: MatrixRow[] = [
   { route: 'GET /api/devices/:deviceId/history.csv', access: 'device:view', path: '/api/devices/desk/history.csv?range=7d', expect: gated(200) },   // MT
   { route: 'GET /api/devices/:deviceId/conversations', access: 'device:chat', path: '/api/devices/desk/conversations?limit=5', expect: gated(200) },   // HT
   { route: 'GET /api/devices/:deviceId/alerts', access: 'device:view', path: '/api/devices/desk/alerts?limit=5', expect: gated(200) },   // CB
+  // If–then rules (LU): writes without an Idempotency-Key answer 400 after the gate.
+  { route: 'GET /api/devices/:deviceId/rules', access: 'device:view', expect: gated(200) },
+  { route: 'POST /api/devices/:deviceId/rules', access: 'device:control', body: { condition: { type: 'presence', to: 'offline' }, action: { type: 'notify', message: 'x' } }, expect: gated(400) },
+  { route: 'PATCH /api/devices/:deviceId/rules/:ruleId', access: 'device:control', path: '/api/devices/desk/rules/nobody', body: { version: 1 }, expect: gated(400) },
+  { route: 'DELETE /api/devices/:deviceId/rules/:ruleId', access: 'device:control', path: '/api/devices/desk/rules/nobody', expect: gated(400) },
   { route: 'PATCH /api/devices/:deviceId', access: 'device:manage', body: {}, expect: gated(200) },
   { route: 'GET /api/alerts/settings', access: 'authenticated', expect: gated(200) },
   { route: 'POST /api/alerts/settings', access: 'device:manage', body: {}, expect: gated(201) },
