@@ -52,6 +52,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
   private db!: DataSource;
   private secret = '';
   private readyPromise?: Promise<void>;
+  private saver?: ReturnType<typeof atomicSaver>;
   private failures = new Map<string, FailureEntry>();
   private ipFailures = new Map<string, FailureEntry>();
   private readonly accessTtl = Number(process.env.AUTH_ACCESS_TTL_S || 900);           // 15 min
@@ -89,7 +90,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
         { type: 'postgres', url: process.env.DATABASE_URL, entities: [...authEntities(true), ...webEntities(true)], synchronize: true } :
         { type: 'sqljs', entities: [...authEntities(false), ...webEntities(false)], synchronize: false,
           // Saves replace the file whole (temp file + rename): a stop mid-save never empties the database.
-          ...(memory ? {} : { location: file, autoSave: true, autoSaveCallback: atomicSaver(file) }) });
+          ...(memory ? {} : { location: file, autoSave: true, autoSaveCallback: this.saver = atomicSaver(file) }) });
       await this.db.initialize();
       if (!postgres) await runWebMigrations(this.db, memory ? undefined : file);
       this.secret = this.loadSecret(memory || postgres ? undefined : join(dirname(file), 'auth-secret'));
@@ -99,7 +100,11 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     })();
     return this.readyPromise;
   }
-  async onModuleDestroy() { if (this.db?.isInitialized) await this.db.destroy(); }
+  async onModuleDestroy() {
+    // Shutting down (Ctrl+C, restart): let the last save reach the disk before closing.
+    await this.saver?.flush();
+    if (this.db?.isInitialized) await this.db.destroy();
+  }
 
   /** Shared database for other stores (sensor history); dir is the data folder (undefined in memory/PostgreSQL). */
   async storage(): Promise<{ db: DataSource; dir?: string }> {

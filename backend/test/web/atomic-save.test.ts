@@ -30,6 +30,10 @@ test('saves run one at a time, the newest export wins, every caller waits for da
   await assert.rejects(blocked(new Uint8Array(1)));
   await save(new Uint8Array(10).fill(4));
   assert.equal(readFileSync(file).length, 10);
+  // flush() (AuthService.onModuleDestroy) waits for a save nobody awaited.
+  void save(new Uint8Array(20).fill(5));
+  await save.flush();
+  assert.deepEqual([...new Set(readFileSync(file))], [5]);
 });
 
 test('killed in the middle of saving: the file always holds one whole database (old or new)', { timeout: 120_000 }, async t => {

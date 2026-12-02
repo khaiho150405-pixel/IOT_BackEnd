@@ -45,13 +45,17 @@ test.describe('hội thoại', () => {
     await expect(page.getByText('Cần đăng nhập')).toBeVisible();
   });
 
-  test('10 lượt, khởi động lại backend, tìm đúng lượt đầu bằng từ khóa và intent; lệnh gõ có ASR "Không áp dụng"', async ({ page, sim, openGuest, signIn, shot, expectNoSeriousA11y }) => {
+  test('10 lượt, khởi động lại backend, tìm đúng lượt đầu bằng từ khóa và intent; lệnh gõ có ASR "Không áp dụng"', async ({ page, sim, openGuest, signIn, shot, expectNoSeriousA11y }, testInfo) => {
     test.setTimeout(150_000);
+    // The e2e database lives for the whole run (360, 390, 1440 in turn): a word only this run's turns
+    // carry keeps the search counts independent of turns left by the other sizes.
+    const tag = `luot${testInfo.project.name}x${Date.now().toString(36)}`;
+    const turns = TURNS.map(text => (text.includes('chuối') ? `${text} ${tag}` : text));
     const { deviceId } = await sim.info();
     expect(deviceId).toBeTruthy();
     const token = await ownerToken(page.request);
     const created: string[] = [];
-    for (const text of TURNS) created.push((await typed(page.request, token, deviceId!, text)).conversationId);
+    for (const text of turns) created.push((await typed(page.request, token, deviceId!, text)).conversationId);
     expect(new Set(created).size).toBe(10);
 
     await restartBackend();
@@ -66,7 +70,7 @@ test.describe('hội thoại', () => {
     await expect(items.first()).toContainText(TURNS.at(-1)!);
 
     // The words alone or the intent alone match several turns; together only the first one.
-    await page.getByTestId('chat-search').fill('chuối');
+    await page.getByTestId('chat-search').fill(tag);
     await page.getByTestId('chat-apply').click();
     await expect(items).toHaveCount(2);
     await page.getByLabel('Ý định').selectOption('led_on');

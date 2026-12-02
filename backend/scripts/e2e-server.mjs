@@ -28,6 +28,10 @@ const RUNS = join(BACKEND, '.e2e');
 const parentPid = Number(process.env.AIOT_E2E_PARENT_PID);
 if (parentPid && process.env.AIOT_E2E_WATCHDOG === '1') {
   setInterval(() => { try { process.kill(parentPid, 0); } catch { process.exit(0); } }, 1000).unref();
+  // restart()/stop() ask for a clean stop over IPC, like Ctrl+C: Nest's shutdown hooks run and the
+  // database finishes saving. (On Windows child.kill() ends the process at once, mid-save if unlucky.)
+  process.on('message', message => { if (message === 'shutdown') process.emit('SIGTERM', 'SIGTERM'); });
+  process.channel?.unref();
 }
 
 export const OWNER = Object.freeze({ username: 'chu-e2e', password: 'mat-khau-e2e-123' });
@@ -165,14 +169,19 @@ export async function startE2eServer(options = {}) {
 
   async function launch() {
     child = spawn(process.execPath, ['--import', import.meta.resolve('tsx'), '--import', import.meta.url, join(BACKEND, 'src', 'main.ts')],
-      { cwd: sandbox, env: env(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      { cwd: sandbox, env: env(), stdio: ['ignore', 'pipe', 'pipe', 'ipc'], windowsHide: true });
     child.stdout.on('data', chunk => log.write(chunk));
     child.stderr.on('data', chunk => log.write(chunk));
     await waitHealthy(baseUrl, child, log);
   }
   async function kill() {
     if (!child || child.exitCode !== null || child.signalCode !== null) return;
-    const exited = new Promise(done => child.once('exit', done));
+    const exited = new Promise(done => child.once('exit', () => done(true)));
+    // A clean stop first (see the 'shutdown' message above); a hard kill only if it does not end.
+    if (child.connected) {
+      child.send('shutdown');
+      if (await Promise.race([exited, sleep(10_000).then(() => false)])) return;
+    }
     child.kill();
     await Promise.race([exited, sleep(10_000)]);
   }

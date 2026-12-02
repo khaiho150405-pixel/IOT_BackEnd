@@ -33,7 +33,7 @@ export async function writeFileAtomic(file: string, data: Uint8Array, temp = `${
 export function atomicSaver(file: string) {
   let latest: Uint8Array | null = null;
   let queue: Promise<void> = Promise.resolve();
-  return (data: Uint8Array): Promise<void> => {
+  const save = (data: Uint8Array): Promise<void> => {
     latest = data;
     const run = queue.catch(() => undefined).then(async () => {
       const next = latest;
@@ -44,4 +44,7 @@ export function atomicSaver(file: string) {
     queue = run;
     return run;
   };
+  /** Settles once every save asked for so far is on disk (or failed): call before closing. */
+  const flush = () => queue.catch(() => undefined);
+  return Object.assign(save, { flush });
 }
