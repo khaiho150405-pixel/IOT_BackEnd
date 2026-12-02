@@ -52,6 +52,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   color: var(--muted); text-decoration: none; font-size: 0.8rem;
 }
+/* Phones: while the keyboard is up (a field has focus) the fixed tab bar would sit over the form. */
+.shell:has(:is(input, textarea, select):focus) .tabbar { display: none; }
+html { scroll-padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 8px); }
 .subnav { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 12px; }
 .subnav a { display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 14px; border-radius: 999px; border: 1px solid var(--border); color: var(--text); text-decoration: none; white-space: nowrap; }
 .subnav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 600; }
@@ -76,6 +79,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .sidebar a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
   .content { padding: 24px; max-width: 1180px; }
   .tabbar, .subnav { display: none; }
+  html { scroll-padding-bottom: 0; }
 }
 
 /* ---------- components ---------- */
