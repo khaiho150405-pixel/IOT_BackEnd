@@ -1,4 +1,6 @@
 import type { NavItem } from '../../app/featureTypes';
 
-/** Stub from NF. The package that owns this feature adds its menu entries here. */
-export const navItems: NavItem[] = [];
+/** LU: under "Thêm" on phones, next to Cảnh báo. */
+export const navItems: NavItem[] = [
+  { id: 'rules', label: 'Luật tự động', path: '/luat', icon: '⇄', tab: 'more', order: 20 },
+];

@@ -1,0 +1,13 @@
+.rule-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.rule-steps li { text-align: center; font-size: 0.85rem; padding: 6px 4px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--muted); }
+.rule-steps li[aria-current='step'] { outline: 2px solid currentColor; color: var(--text); font-weight: 600; }
+.rule-choices { display: grid; gap: 8px; }
+.rule-fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); min-width: 0; }
+.rule-fields > .field { min-width: 0; }
+.rule-days { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.rule-days .btn { padding: 0 4px; }
+.rule-preview { background: var(--surface-2); border-radius: var(--radius-sm); padding: 12px; overflow-wrap: anywhere; }
+.rule-preview p { margin: 0; }
+.rule-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rule-item { display: grid; gap: 6px; padding: 10px 0; border-top: 1px solid var(--border); min-width: 0; overflow-wrap: anywhere; }
+.rule-item:first-child { border-top: 0; }
