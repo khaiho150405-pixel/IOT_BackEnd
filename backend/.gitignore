@@ -26,3 +26,9 @@ __pycache__/
 
 # Supervisor and tunnel logs (scripts/aiot-supervisor.ps1)
 logs/
+
+# e2e-server run folders (scripts/e2e-server.mjs)
+.e2e/
+
+# Web app build output (frontend: npm run build)
+public/app/
