@@ -18,7 +18,7 @@ import { HISTORY_RANGES, HistoryRange, SensorMonitor } from './aiot/sensor-monit
 import { LiveHub } from './network/live';
 import { ensureTls } from './network/tls';
 import { MdnsHandle, startMdns } from './network/mdns';
-import { MANIFEST, SERVICE_WORKER, appIcon } from './network/pwa';
+import { MANIFEST, SERVICE_WORKER, appBuildId, appIcon, appServiceWorker } from './network/pwa';
 import { CoreServicesModule } from './web/core-services.module';
 import { webModules } from './web/index';
 import { DeviceControlService } from './web/device-control/device-control.service';
@@ -111,11 +111,12 @@ class HealthController {
     response.type('application/manifest+json').send(JSON.stringify(MANIFEST));
   }
 
+  /** With WEB_APP_ROOT=app the new app's worker (one cache per build); otherwise the legacy one. */
   @Get('sw.js')
   @Public()
   serviceWorker(@Res() response: any) {
     response.setHeader('Cache-Control', 'no-cache');
-    response.type('application/javascript').send(SERVICE_WORKER);
+    response.type('application/javascript').send(APP_ROOT === 'app' ? appServiceWorker(appBuildId(join(publicDir(), 'app'))) : SERVICE_WORKER);
   }
 
   @Get('icons/:file')
