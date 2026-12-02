@@ -12,7 +12,7 @@ const REFRESH_MS = 60_000;
 type Load =
   | { kind: 'loading' }
   | { kind: 'error'; error: ApiError }
-  | { kind: 'ready'; data: HistoryResponse; from: number; to: number };
+  | { kind: 'ready'; data: HistoryResponse; from: number; to: number; key: string };
 
 function SummaryRow({ data, quantity }: { data: HistoryResponse; quantity: Quantity }) {
   const s = summarize(data.points, quantity);
@@ -42,7 +42,7 @@ export function EnvironmentPage() {
     const to = Date.now();
     try {
       const data = await http.get<HistoryResponse>(`/api/devices/${encodeURIComponent(selected)}/history?range=${range}`, { signal });
-      if (!signal?.aborted) setLoad({ kind: 'ready', data, from: to - RANGES[range].ms, to });
+      if (!signal?.aborted) setLoad({ kind: 'ready', data, from: to - RANGES[range].ms, to, key: `${selected}|${range}` });
     } catch (error) {
       if (!signal?.aborted) setLoad(previous => previous.kind === 'ready' && (error as ApiError).code === 'NETWORK' ? previous :
         { kind: 'error', error: error instanceof ApiError ? error : new ApiError('UNKNOWN', String(error)) });
@@ -79,7 +79,9 @@ export function EnvironmentPage() {
 
   const info = RANGES[range];
   let body;
-  if (devices === null || (load.kind === 'loading' && selected)) body = <ScreenState kind="loading" />;
+  // Right after a click on another range or device the old data is still in state: show it as loading, never under the new label.
+  const stale = load.kind === 'ready' && load.key !== `${selected}|${range}`;
+  if (devices === null || ((load.kind === 'loading' || stale) && selected)) body = <ScreenState kind="loading" />;
   else if (!selected) body = <ScreenState kind="empty" title="Chưa có thiết bị" hint="Bật ESP32 để có số đo môi trường." />;
   else if (load.kind === 'error') {
     body = load.error.code === 'FORBIDDEN' ? <ScreenState kind="forbidden" hint="Tài khoản này không được xem lịch sử thiết bị." /> :
@@ -148,7 +150,7 @@ export function EnvironmentPage() {
             <Button key={key} data-testid={`range-${key}`} aria-pressed={range === key} variant={range === key ? 'primary' : 'secondary'}
               onClick={() => setRange(key)}>{RANGES[key].label}</Button>
           ))}
-          <Button data-testid="csv-export" onClick={() => { void exportCsv(); }} disabled={!selected || load.kind !== 'ready' || exporting}>
+          <Button data-testid="csv-export" onClick={() => { void exportCsv(); }} disabled={!selected || load.kind !== 'ready' || stale || exporting}>
             {exporting ? 'Đang xuất…' : 'Xuất CSV'}
           </Button>
         </div>

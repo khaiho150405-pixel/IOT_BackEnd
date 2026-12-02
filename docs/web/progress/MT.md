@@ -17,15 +17,10 @@ Nhánh `web/mt` (tách từ `feature/web-app`).
 - `npm --prefix backend test`, `npm --prefix frontend test`.
 - E2E (lấy khóa `F:/HK1_Nam04/IOT/.e2e.lock`, chỉ gỡ khóa của mình): `npm --prefix frontend run build`, rồi trong `frontend/` chạy `npx playwright test --project=390`.
 
-## Trạng thái khi TẠM DỪNG (theo lệnh chủ)
-- **Xanh:**
-  - typecheck và lint (backend, frontend);
-  - unit backend 151/151, unit frontend 80/80;
-  - e2e môi trường 2/2 ở 390. Lượt e2e đầy đủ trước: 15/15.
-- **Lượt e2e đầy đủ cuối: 14/15.** `security.spec.ts` "đăng xuất xóa màn hình…" đỏ một lần ở dòng 30. Đây là race của test (gói BM), không phải lỗi của MT: giao diện xóa phiên ngay, còn cookie chỉ bị xóa khi phản hồi `web/logout` về. Sửa: thay `expect(...).toBe(false)` bằng `await expect.poll(async () => (await context.cookies()).some(c => c.name === '__Secure-aiot_rt')).toBe(false)`.
-- **Bước kế:**
-  1. Sửa race ở trên (cần điều phối cho sửa `security.spec.ts`).
-  2. Chạy lại e2e 390 đầy đủ.
-  3. Rebase `feature/web-app` mới nhất.
-  4. Báo worker_done.
-- **Sự cố khóa:** MT đã lỡ xóa khóa e2e của worker khác (lệnh dọn chạy dù `mkdir` thất bại), rồi dựng lại ngay; worker kia đã lấy lại khóa bình thường. Script e2e của MT nay chỉ gỡ khóa sau khi chính nó lấy được.
+## Trạng thái cuối (02/12, worker tiếp nối)
+- Rebase lên `feature/web-app` 38e924e (đã có BM, DK), không xung đột.
+- Sửa race e2e `security.spec.ts` (đăng xuất): chờ cookie bị xóa bằng `expect.poll`.
+- Sửa race của chính MT: ngay sau khi bấm `range-7d` màn còn vẽ dữ liệu 24 giờ dưới nhãn mới. Nay dữ liệu gắn với thiết bị + khoảng; chưa khớp thì hiện "Đang tải" và khóa nút CSV.
+- `npm run check` gốc XANH: lint, typecheck, unit backend 161/161, unit frontend 106/106, build, check:public, e2e backend, e2e frontend 390 30/30.
+- Ảnh 390: `frontend/e2e-screenshots/390-moi-truong-24h.png` (git bỏ qua).
+- Sự cố khóa cũ: MT đã lỡ xóa khóa e2e của worker khác một lần (lệnh dọn chạy dù `mkdir` thất bại), rồi dựng lại ngay. Từ đó MT chỉ chạy e2e qua `AIOT_E2E_LOCK` của `check-all.mjs`, chỉ gỡ khóa của chính mình.
