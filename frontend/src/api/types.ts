@@ -37,6 +37,10 @@ export interface DeviceView {
   bootAt?: string | null;
   resetReason?: string | null;
   sampledAt?: string | null;
+  /** True: `bootAt` is receive time minus uptime, not a clock reading from the board. */
+  bootAtEstimated?: boolean;
+  /** Song playing now (from the app or a voice turn); ids are null for a voice turn's song. */
+  playing?: { playbackId: string | null; trackId: string | null; title: string | null } | null;
 }
 
 /** Live event envelope pushed to signed-in clients (PLAN 3.2). */

@@ -43,6 +43,14 @@ describe('mapError', () => {
     expect(new Set(texts).size).toBe(4);
   });
 
+  it('keeps NOT_FOUND apart from DEVICE_OFFLINE although both are 404', () => {
+    const missing = mapError(404, { code: 'NOT_FOUND', message: 'Bài hát không có trong thư viện.' });
+    expect(missing.code).toBe('NOT_FOUND');
+    expect(missing.userMessage).toBe('Bài hát không có trong thư viện.');
+    expect(mapError(404, { code: 'DEVICE_OFFLINE' }).code).toBe('DEVICE_OFFLINE');
+    expect(mapError(500, { code: 'INTERNAL', message: 'Không đọc được bài nhạc này.' }).code).toBe('INTERNAL');
+  });
+
   it('prefers the server text for login failures', () => {
     expect(mapError(401, { message: 'Sai tên đăng nhập hoặc mật khẩu.' }).userMessage).toBe('Sai tên đăng nhập hoặc mật khẩu.');
     expect(mapError(429, { message: 'Thử lại sau 5 phút.' }).userMessage).toBe('Thử lại sau 5 phút.');

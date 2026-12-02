@@ -1,0 +1,15 @@
+.room-grid { display: grid; gap: 16px; min-width: 0; }
+.room-grid > * { min-width: 0; }
+@media (min-width: 900px) {
+  .room-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start;
+    grid-template-areas: "status control" "diag control";
+  }
+  .room-status { grid-area: status; }
+  .room-control { grid-area: control; }
+  .room-diag { grid-area: diag; }
+}
+.facts { margin: 0; display: grid; gap: 8px; }
+.facts div { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; font-weight: 600; }

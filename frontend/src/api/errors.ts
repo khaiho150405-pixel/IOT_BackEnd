@@ -2,11 +2,12 @@
 export type ErrorCode =
   | 'DEVICE_OFFLINE' | 'DEVICE_BUSY' | 'TURN_FAILED' | 'ACK_TIMEOUT' | 'DEPENDENCY_UNAVAILABLE'
   | 'VERSION_CONFLICT' | 'REQUEST_IN_PROGRESS' | 'VALIDATION' | 'UNAUTHENTICATED' | 'FORBIDDEN'
-  | 'RATE_LIMITED' | 'NETWORK' | 'UNKNOWN';
+  | 'RATE_LIMITED' | 'NOT_FOUND' | 'CONFLICT' | 'INTERNAL' | 'NETWORK' | 'UNKNOWN';
 
 const CODES: readonly ErrorCode[] = [
   'DEVICE_OFFLINE', 'DEVICE_BUSY', 'TURN_FAILED', 'ACK_TIMEOUT', 'DEPENDENCY_UNAVAILABLE',
   'VERSION_CONFLICT', 'REQUEST_IN_PROGRESS', 'VALIDATION', 'UNAUTHENTICATED', 'FORBIDDEN', 'RATE_LIMITED',
+  'NOT_FOUND', 'CONFLICT', 'INTERNAL',
 ];
 
 export class ApiError extends Error {
@@ -63,6 +64,9 @@ export function describeError(error: ApiError): string {
     case 'UNAUTHENTICATED': return hasServerText(error) ? error.message : 'Phiên đăng nhập đã hết. Hãy đăng nhập lại.';
     case 'FORBIDDEN': return 'Tài khoản này không có quyền thực hiện thao tác.';
     case 'RATE_LIMITED': return hasServerText(error) ? error.message : 'Quá nhiều lần thử. Đợi một lúc rồi thử lại.';
+    case 'NOT_FOUND': return hasServerText(error) ? error.message : 'Không tìm thấy mục này.';
+    case 'CONFLICT': return hasServerText(error) ? error.message : 'Yêu cầu bị xung đột với trạng thái hiện tại.';
+    case 'INTERNAL': return hasServerText(error) ? error.message : 'Máy chủ gặp lỗi. Thử lại sau.';
     case 'NETWORK': return 'Không kết nối được máy chủ.';
     default: return 'Đã có lỗi không xác định.';
   }

@@ -1,4 +1,5 @@
 import type { FeatureRoute } from '../../app/featureTypes';
+import { RoomPage } from './RoomPage';
 
-/** Stub from NF. The package that owns this feature adds its routes here. */
-export const routes: FeatureRoute[] = [];
+/** "/" is the room: guests see the public view, signed-in accounts also get diagnostics and controls. */
+export const routes: FeatureRoute[] = [{ path: '/', element: <RoomPage /> }];
