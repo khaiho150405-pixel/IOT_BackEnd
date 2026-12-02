@@ -1,5 +1,6 @@
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from 'node:crypto';
-import { createServer, IncomingHttpHeaders, Server } from 'node:http';
+import { createServer } from 'node:http';
+import type { IncomingHttpHeaders, Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 /**
@@ -33,7 +34,7 @@ export interface PushServiceStub {
 /** RFC 8291 section 3.4 + RFC 8188: one record, last-record padding delimiter 0x02. */
 export function decryptAes128gcm(body: Buffer, uaPrivate: Buffer, uaPublic: Buffer, authSecret: Buffer): string {
   const salt = body.subarray(0, 16);
-  const idLength = body[20];
+  const idLength = body.readUInt8(20);
   const asPublic = body.subarray(21, 21 + idLength);
   const cipherText = body.subarray(21 + idLength);
   const ecdh = createECDH('prime256v1');
