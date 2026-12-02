@@ -50,7 +50,7 @@ Tắt Wi-Fi điện thoại, dùng dữ liệu di động.
 - **Gửi lại:** ảnh cảnh báo; ảnh ngưỡng đã trả về.
 
 ### 6. Push
-- [ ] Trên PWA mở từ biểu tượng (origin tunnel cố định), bấm **Bật thông báo**, cho phép.
+- [ ] Trên PWA mở từ biểu tượng (origin tunnel cố định), đăng nhập → Thêm → **Thông báo** → **Bật thông báo**, cho phép.
 - [ ] Khóa máy, lặp lại bước 5.
 - **Gửi lại:** ảnh thông báo trên màn hình khóa.
 
