@@ -1,6 +1,6 @@
 # Tiến độ gói PS (Web Push)
 
-Nhánh `web/ps`, tách từ `feature/web-app` 00a9802 (đã có AI). Chưa push.
+Nhánh `web/ps`, tách từ `feature/web-app` 00a9802, đã rebase lên `feature/web-app` 8cf58bc (có G1, fix-restart). Chưa push.
 
 ## Đã xong
 - **Khóa VAPID** (`backend/src/web/push/push.service.ts`): tạo một lần bằng `web-push`, lưu `push-vapid.json` cạnh `aiot.sqlite` (thư mục dữ liệu, quyền 600, cờ `wx` để hai lần khởi động không ghi đè nhau). SQLite trong bộ nhớ/PostgreSQL: chỉ giữ trong tiến trình. e2e dùng thư mục dữ liệu cô lập của `e2e-server`. `GET /api/push/public-key` chỉ trả `{ publicKey }`.
@@ -19,11 +19,14 @@ Nhánh `web/ps`, tách từ `feature/web-app` 00a9802 (đã có AI). Chưa push.
 - Backend `test/web/push.test.ts` 7/7: bộ kiểm endpoint (http, cổng lạ, host lạ và host giả dạng, IP literal, DNS trả IP nội bộ kể cả lẫn với IP công khai, user/password, quá dài, dịch vụ giả chỉ khi `AIOT_E2E=1`), không theo chuyển hướng và ghim địa chỉ, VAPID một lần trong thư mục dữ liệu, mã hóa RFC 8291 giải được bằng khóa trình duyệt giả + header VAPID, 500 giữ lại / 410 dọn, quyền sở hữu, hook đăng xuất, HTTP (khách 401, phản hồi không chứa endpoint/khóa, tài khoản khác nhận 404).
 - Ma trận quyền: 4 dòng mới (khách 401 mọi route Push); `test/security/*` và `test/web/migrations.test.ts` xanh; `test/web/alerts.test.ts` của CB xanh.
 - Frontend Vitest `src/features/push` 6/6.
-- E2E `frontend/e2e/push.spec.ts` (390, dịch vụ push giả): đang chạy (chờ khóa).
+- E2E `frontend/e2e/push.spec.ts` (390, `--workers=1`, khóa `.e2e.lock`): **4/4 xanh** — khách bị chặn; bật thông báo rồi một cảnh báo tạo đúng 1 yêu cầu push (aes128gcm, `Authorization: vapid t=…, k=<khóa công khai>`, giải mã được, tiêu đề "Có cảnh báo phòng", không có số đo) và màn hiện "gửi được gần nhất"; SW thật nhận sự kiện push (DevTools `ServiceWorker.deliverPushMessage`) gọi `showNotification` với chữ chung, payload hỏng hoặc URL ngoài vẫn chỉ chữ chung và `/app/canh-bao`; đăng xuất: máy chủ trả 404 cho đăng ký đó, trình duyệt hủy đăng ký, cảnh báo sau đó không gửi tới.
+- Theo lệnh điều phối (RAM thấp) **không chạy `npm run check` đầy đủ**; đã chạy ở gốc: `npm run lint` xanh, `npm run typecheck` xanh, `npm run test` xanh (backend 205/205, frontend 144/144, 16 tệp) — gồm ma trận quyền.
+- Ảnh 390: `frontend/e2e-screenshots/390-thong-bao.png` (git bỏ qua).
 
 ## Lệch PLAN / ghi chú
 - **Service worker:** `/sw.js` của HP được sinh trong `backend/src/network/pwa.ts`, không nằm trong `frontend/src/pwa/**`; phần `push`/`notificationclick` thêm vào đó (+22 dòng, không đổi phần cache).
 - **Logout gửi `pushEndpoint`:** cần sửa `frontend/src/api/session.ts` (của NF/BM, ngoài danh sách). Thay vào đó máy chủ gỡ theo lần đăng nhập (`familyId` trong access token), nên không cần thân logout; hook vẫn nhận `pushEndpoint` nếu sau này app gửi.
 - **Thêm ngoài danh sách:** `backend/test/web/push.test.ts`, `frontend/src/features/push/push.test.tsx` (tệp test mới, như các gói trước); thêm `GET /api/push/subscriptions/:id` để màn Thông báo biết đăng ký còn trên máy chủ không (chỉ của chính mình, không có endpoint).
-- **e2e:** Chromium headless không tới được dịch vụ push thật, nên `PushManager` của trang trả đăng ký của dịch vụ giả (khóa do test tạo); sự kiện push tới service worker thật bắn qua DevTools (`ServiceWorker.deliverPushMessage`). Điện thoại thật nhận Push khi app ở nền vẫn phải kiểm tay (SPEC 8).
+- **Giới hạn e2e (Chromium headless shell):** không tới được dịch vụ push thật, nên `PushManager` của trang trả đăng ký của dịch vụ giả (khóa do test tạo); `Notification.permission` luôn là `denied` dù đã `grantPermissions`, nên init script giả câu trả lời "Cho phép"; `getNotifications()` trả rỗng, nên test ghi nhận lời gọi `showNotification` trong `/sw.js` thật (qua `context.serviceWorkers()`), sự kiện push bắn qua DevTools. Điện thoại thật nhận Push khi app ở nền vẫn phải kiểm tay (SPEC 8).
+- **Sửa nhờ e2e:** route Thông báo cần đăng nhập nên đăng xuất gỡ màn trước khi effect thấy phiên kết thúc; việc hủy đăng ký trong trình duyệt nay chạy cả lúc màn bị gỡ.
 - `VAPID_SUBJECT` (tùy chọn, `.env`) mặc định `mailto:` một địa chỉ giả `example.com`.
