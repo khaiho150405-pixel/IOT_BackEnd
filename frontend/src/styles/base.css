@@ -80,7 +80,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   padding: var(--gutter); box-shadow: var(--shadow); min-width: 0;
 }
-.card > h2 + * { margin-top: 12px; }
+.card > * + * { margin-top: 12px; }
 .grid-2 { display: grid; gap: 16px; }
 @media (min-width: 900px) { .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
 
@@ -149,6 +149,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .metric { background: var(--surface-2); border-radius: var(--radius-sm); padding: 12px; }
 .metric dt { color: var(--muted); font-size: 0.875rem; }
 .metric dd { margin: 0; font-size: 1.5rem; font-weight: 700; }
-dl.metrics { margin: 0; }
+dl.metrics { margin-left: 0; margin-right: 0; margin-bottom: 0; }
 .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .list a { display: flex; align-items: center; gap: 12px; min-height: var(--tap); padding: 0 4px; color: var(--text); text-decoration: none; }
