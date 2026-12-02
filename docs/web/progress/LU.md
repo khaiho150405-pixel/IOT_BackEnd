@@ -14,7 +14,7 @@ Nhánh `web/lu`, tách từ `feature/web-app` d82011d (đã có CB). Tạm dừn
   - **time**: `nextRun` của HG (ngày rỗng = cả 7 ngày); trễ hơn 1 phút (máy chủ treo, đồng hồ nhảy) thì ghi `skipped` "Bỏ lỡ", không chạy muộn; đồng hồ lùi thì tính lại;
   - **presence**: `gateway.onPresence` (kết luận của gateway, có từ CB).
   - Mỗi lần kích hoạt chèn dòng run id `<rule>@<khóa kích hoạt>`: insert là khóa, nên một kích hoạt chạy tối đa một lần (kể cả hai tiến trình trên cùng DB).
-  - **Bỏ qua (`skipped`) kèm lý do**: sự kiện xảy ra trong lúc, hoặc 10 giây sau, hành động của chính luật đó (không tự lặp); còn trong thời gian chờ; đã chạy đủ `maxPerHour` trong một giờ qua.
+  - **Bỏ qua (`skipped`) kèm lý do**: board mất / có kết nối trong lúc, hoặc 10 giây sau, hành động đèn hay nói của chính luật đó (không tự lặp; thông báo không chạm board nên không bị chặn kiểu này); còn trong thời gian chờ; đã chạy đủ `maxPerHour` trong một giờ qua.
   - **Kết quả**: `ok`, `unconfirmed` (đèn đã gửi, không có ACK; không gửi lại), `failed` (offline, bận, không tạo được giọng, lỗi), `skipped`. `ledConfirmed` = ESP32 có xác nhận đèn hay không (null với hành động khác).
   - Đèn qua `DeviceControlService.setLed` (actor system, requestId = id run); nói qua `gateway.sayText`; thông báo qua `AlertsService.notice` (hộp Cảnh báo, `NotificationService`).
   - Khởi động lại: run còn `running` thành `unconfirmed`, không chạy lại.
@@ -37,10 +37,11 @@ Nhánh `web/lu`, tách từ `feature/web-app` d82011d (đã có CB). Tạm dừn
 - **E2E `frontend/e2e/rules.spec.ts` (390):** khách cần đăng nhập; mẫu qua 3 bước (giữ rút còn 3 giây) + chuỗi cảm biến 90 % → bật đèn có ACK, giữ cao không chạy thêm, bố cục, axe, ảnh 390; ngắt ESP32 → thông báo vào hộp Cảnh báo với nhãn "Thông báo từ luật", luật đèn khi offline ghi lỗi; mốc giờ theo đồng hồ e2e → nói (ok hoặc lỗi có lý do tùy stub TTS), nối lại hai lần trong thời gian chờ → lần sau bỏ qua có lý do.
 - Ảnh 390: `frontend/e2e-screenshots/390-luat.png` (git bỏ qua).
 
-## Kết quả `npm run check` (03/12, trên feature/web-app d82011d, chưa có gì mới để rebase)
-- Xanh: lint, typecheck, unit backend 192/192, unit frontend 134/134, build, check:public, e2e backend 4/4.
-- **E2E 390 ĐỎ vì máy hết bộ nhớ, không phải lỗi test:** Chromium "Target crashed", worker thoát mã 3221225794; 9 ca hỏng ở nhiều spec cũ (hội thoại, môi trường, PWA, phòng, lịch, bảo mật, smoke) và ca đầu của `rules.spec.ts`; 3 ca luật còn lại chưa chạy. 13 ca khác đạt. Claude Code cũng dừng tiến trình check vì thiếu RAM. Khóa e2e đã được check tự gỡ.
-- Còn phải chạy lại e2e 390 khi máy đủ RAM (lệnh dưới), chưa báo worker_done.
+## Kết quả `npm run check`
+- Lần 1 (trên d82011d): e2e 390 đỏ vì máy hết RAM (Chromium "Target crashed"), không phải lỗi test.
+- Lần 2, sau rebase lên `feature/web-app` 00a9802 (có AI): lint, typecheck, unit backend 206/206, unit frontend 142/142, build, check:public, e2e backend 4/4 xanh; e2e 390: 50 đạt, 1 hỏng là ca luật mốc giờ / thời gian chờ. Lỗi thật: bộ chặn "sự kiện tự gây" áp cho mọi luật trong 10 giây sau khi chạy, nên lần nối lại ngay sau một **thông báo** bị ghi "do chính luật gây ra" thay vì "thời gian chờ". Sửa: chỉ chặn sự kiện online/offline, và chỉ khi hành động chạm board (đèn, nói); thêm ca unit.
+- Lần 3 (e2e sau khi sửa): Claude Code lại dừng tiến trình vì máy thiếu RAM; e2e backend 2/4 (pwa và schedules hỏng sau 0,4–0,7 giây, không có assert nào, trong khi ở lần 2 đều xanh), e2e 390 chưa chạy. Khóa đã tự gỡ.
+- **Còn lại:** chạy `rules.spec.ts` (390) riêng để xác nhận bản sửa, khi máy đủ RAM và khóa rảnh.
 
 ## Lệnh chạy lại
 - `npm --prefix backend test`, `npm --prefix frontend test`.
