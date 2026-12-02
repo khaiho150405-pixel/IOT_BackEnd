@@ -262,6 +262,13 @@ test('cooldown: a new trigger within the cooldown is skipped with the reason; af
   const runs = await h.runs();
   assert.deepEqual(runs.map(r => r.result), ['ok', 'skipped', 'ok']);
   assert.match(runs[1].detail!, /thời gian chờ 120 giây/);
+  // A notice cannot drop the board: a reconnect right after it is not an "own event", only the cooldown applies.
+  const quick = await harness(t);
+  await quick.service.create('dev', { condition: { type: 'presence', to: 'online' }, action: { type: 'notify', message: 'Online' }, cooldownSeconds: 600 });
+  await quick.presence(true); await quick.presence(false); await quick.presence(true);
+  const again = await quick.runs();
+  assert.deepEqual(again.map(r => r.result), ['ok', 'skipped']);
+  assert.match(again[1].detail!, /thời gian chờ 600 giây/);
   assert.equal((await h.box()).length, 2, 'skipped trigger sends nothing');
 });
 

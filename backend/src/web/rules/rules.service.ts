@@ -18,7 +18,10 @@ import type { RuleAction, RuleCondition } from './schema';
 const TICK_MS = 1000;
 /** A time condition found later than this (stalled process, clock jump) is recorded as missed, not run late. */
 const LATE_MS = 60_000;
-/** Events on the device during a rule's own action, or this long after it, do not trigger that rule again. */
+/**
+ * A board link change during a rule's own LED or speech action, or this long after it, does not
+ * trigger that rule again (a failed delivery can drop the link). Notices cannot affect the board.
+ */
 const OWN_EVENT_MS = 10_000;
 const HOUR_MS = 3_600_000;
 export const MAX_RULES_PER_DEVICE = 20;
@@ -268,7 +271,7 @@ export class RulesService implements OnApplicationBootstrap, OnModuleDestroy {
   /** Records one trigger (the insert is the lock), decides whether to skip it, and starts the action. */
   private async trigger(row: RuleRow, trigger: Trigger, missed?: string) {
     const { rules, runs } = await this.repos();
-    const skip = missed ?? await this.skipReason(row, runs, trigger.at);
+    const skip = missed ?? await this.skipReason(row, runs, trigger);
     const run: RuleRunRow = {
       id: `${row.id}@${trigger.key}`.slice(0, 120), ruleId: row.id, deviceId: row.deviceId, trigger: trigger.text.slice(0, 240),
       triggeredAt: new Date(trigger.at), finishedAt: skip ? new Date(trigger.at) : null, result: skip ? 'skipped' : 'running',
@@ -284,8 +287,11 @@ export class RulesService implements OnApplicationBootstrap, OnModuleDestroy {
     this.inFlight.add(execution);
   }
 
-  private async skipReason(row: RuleRow, runs: Repository<RuleRunRow>, now: number): Promise<string | null> {
-    if ((this.ownUntil.get(row.id) ?? -Infinity) > now) return 'Bỏ qua: sự kiện do chính hành động của luật này gây ra.';
+  private async skipReason(row: RuleRow, runs: Repository<RuleRunRow>, trigger: Trigger): Promise<string | null> {
+    const now = trigger.at;
+    const touchesBoard = parse<RuleAction>(row.action).type !== 'notify';
+    if (trigger.key.startsWith('presence:') && touchesBoard && (this.ownUntil.get(row.id) ?? -Infinity) > now)
+      return 'Bỏ qua: sự kiện do chính hành động của luật này gây ra.';
     const executed = { ruleId: row.id, result: Not('skipped' as RuleRunResult) };
     const last = await runs.findOne({ where: executed, order: { triggeredAt: 'DESC' } });
     const cooldown = Number(row.cooldownSeconds) * 1000;
