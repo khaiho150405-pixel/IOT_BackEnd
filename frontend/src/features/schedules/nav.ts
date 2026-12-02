@@ -1,4 +1,5 @@
 import type { NavItem } from '../../app/featureTypes';
 
-/** Stub from NF. The package that owns this feature adds its menu entries here. */
-export const navItems: NavItem[] = [];
+export const navItems: NavItem[] = [
+  { id: 'schedules', label: 'Lịch', path: '/lich', icon: '◷', tab: 'schedule', order: 20 },
+];

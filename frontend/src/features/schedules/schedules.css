@@ -1,0 +1,13 @@
+.sched-fields { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); min-width: 0; }
+.sched-days { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.sched-days .btn { padding: 0 4px; }
+.sched-preview { background: var(--surface-2); border-radius: var(--radius-sm); padding: 12px; }
+.sched-preview p { margin: 0; }
+.sched-item {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 0; border-top: 1px solid var(--border); min-width: 0;
+}
+.sched-item:first-child { border-top: 0; }
+.sched-item-col { flex-direction: column; align-items: stretch; }
+.sched-item-main { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.card.stack > * + * { margin-top: 0; }

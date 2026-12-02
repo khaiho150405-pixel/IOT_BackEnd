@@ -1,4 +1,5 @@
 import type { FeatureRoute } from '../../app/featureTypes';
+import { SchedulesPage } from './SchedulesPage';
 
-/** Stub from NF. The package that owns this feature adds its routes here. */
-export const routes: FeatureRoute[] = [];
+/** Timers and light schedules: accounts only (guests get "Cần đăng nhập"). */
+export const routes: FeatureRoute[] = [{ path: '/lich', element: <SchedulesPage />, requiresLogin: true }];
