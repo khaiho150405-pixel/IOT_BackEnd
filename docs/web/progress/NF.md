@@ -11,6 +11,6 @@ Lệnh: `npm run lint`, `typecheck`, `test`, `build`, rồi `npm run e2e -- --pr
 - `docs/web/CONTRACTS.md` phần Frontend.
 - Client live khớp hợp đồng cursor của NB (`{reset, events, cursor}`).
 
-## Còn lại
-- Chờ NB merge vào feature/web-app: rebase, nối `backend/scripts/e2e-server.mjs` thật qua `e2e/global-setup.ts` + `e2e/support/sim.ts`, xóa `fake-server.ts`.
-- Chạy `npm run check` gốc xanh rồi báo worker_done.
+## NF-nối (xong)
+- Rebase lên a3fe2ca, global-setup/sim.ts dùng e2e-server thật của NB, xóa fake-server.ts. `npm run check` gốc xanh (e2e 390).
+

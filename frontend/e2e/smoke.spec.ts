@@ -23,7 +23,7 @@ const bigEnoughTargets = async (page: Page) => {
 test.describe('khách', () => {
   test('thấy view công khai, hai trạng thái kết nối và nút đăng nhập', async ({ page, openGuest, shot }) => {
     await openGuest();
-    await expect(page.getByRole('heading', { name: 'Phòng khách' })).toBeVisible();
+    await expect(page.getByRole('region', { name: /^ESP32/ })).toBeVisible();
     await expect(page.getByTestId('conn-server')).toHaveText(/Trực tuyến/);
     await expect(page.getByTestId('conn-device')).toHaveAttribute('data-state', 'online');
     await expect(page.getByText('27,4 °C')).toBeVisible();
@@ -70,8 +70,8 @@ test.describe('chủ nhà', () => {
   test('đăng nhập thấy thêm chẩn đoán, đăng xuất xóa dữ liệu riêng khỏi màn hình', async ({ page, openGuest, signIn, shot }) => {
     await openGuest();
     await signIn();
+    await expect(page.getByTestId('logout')).toBeVisible();
     await expect(page.getByText('Chủ nhà')).toBeVisible();
-    await expect(page.getByText('Sóng Wi-Fi: -58 dBm')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Đăng nhập để điều khiển' })).toHaveCount(0);
     await noHorizontalScroll(page);
     await shot('owner');

@@ -6,7 +6,7 @@ import { createSim } from '../support/sim';
 import type { Sim } from '../support/sim';
 
 /** Fake credentials of the e2e backend (never real accounts). */
-export const OWNER = { username: 'chu-e2e', password: 'mat-khau-e2e', displayName: 'Chủ nhà' };
+export const OWNER = { username: 'chu-e2e', password: 'mat-khau-e2e-123' };
 
 interface Fixtures {
   sim: Sim;
@@ -23,14 +23,16 @@ interface Fixtures {
 }
 
 export const test = base.extend<Fixtures>({
-  baseURL: async ({ browser: _browser }, use) => {
+  baseURL: async ({ browserName: _browserName }, use) => {
     const url = process.env.E2E_BASE_URL;
     if (!url) throw new Error('E2E_BASE_URL is missing: global setup did not run');
     await use(url);
   },
 
-  sim: [async ({ baseURL }, use) => {
-    const sim = createSim(baseURL as string);
+  sim: [async ({ browserName: _browserName }, use) => {
+    const controlUrl = process.env.E2E_CONTROL_URL;
+    if (!controlUrl) throw new Error('E2E_CONTROL_URL is missing: global setup did not run');
+    const sim = createSim(controlUrl);
     await sim.reset();
     await use(sim);
   }, { auto: true }],

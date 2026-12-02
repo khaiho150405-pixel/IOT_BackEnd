@@ -136,8 +136,8 @@ await cmd.run({ path: `/api/devices/${id}/led`, body: { enabled: true },
 
 ## E2E
 
-- `e2e/fixtures/test.ts` cung cấp: `sim` (điều khiển ESP32 giả: `setDevice`, `reset`), `openGuest(path?)`, `signIn()` (qua form thật), `expectNoSeriousA11y(label)` (axe, chặn lỗi serious/critical), `shot(name)` (ảnh vào `e2e-screenshots/`, bị git bỏ qua), `cutServer(bool)` (chặn mọi yêu cầu và socket tới backend). Tài khoản giả `OWNER` của e2e nằm cùng file.
-- Backend e2e dùng cổng ngẫu nhiên: `global-setup.ts` khởi động nó và đặt `E2E_BASE_URL`. Cách điều khiển nó nằm trọn trong `e2e/support/sim.ts`.
+- `e2e/fixtures/test.ts` cung cấp: `sim` (điều khiển ESP32 giả và stub của e2e-server: `setDevice`, `ack`, `sensor`, `freeze`, `reboot`, `reconnect`, `speak`, `ollama`, `bridge`, `info`, `reset` tự chạy trước mỗi test), `openGuest(path?)`, `signIn()` (qua form thật), `expectNoSeriousA11y(label)` (axe, chặn lỗi serious/critical), `shot(name)` (ảnh vào `e2e-screenshots/`, bị git bỏ qua), `cutServer(bool)` (chặn mọi yêu cầu và socket tới backend). Tài khoản giả `OWNER` của e2e nằm cùng file.
+- Backend e2e là `backend/scripts/e2e-server.mjs` (cổng ngẫu nhiên, `WEB_APP_ROOT=app`): `global-setup.ts` khởi động nó, đặt `E2E_BASE_URL` và `E2E_CONTROL_URL`, dừng bằng `POST /stop`. Cách điều khiển nó nằm trọn trong `e2e/support/sim.ts`. Chủ giả: `OWNER` trong `e2e/fixtures/test.ts` (hiển thị là "Chủ nhà").
 - Mỗi spec dùng `test` từ `e2e/fixtures/test.ts`, không mở trang bằng URL tuyệt đối. Kiểm tra bố cục dùng chung ở `e2e/smoke.spec.ts` (không cuộn ngang, đích chạm ≥ 44 px, axe).
 - Chạy một lúc một bộ Playwright; tắt Vite/Chromium sau mỗi lượt.
 <!-- FRONTEND:END -->
