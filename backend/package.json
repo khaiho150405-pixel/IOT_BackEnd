@@ -6,7 +6,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/src/main.js",
     "dev": "tsx src/main.ts",
-    "test": "tsx --test \"test/*.test.ts\" \"test/web/*.test.ts\"",
+    "test": "tsx --test \"test/**/*.test.ts\"",
     "test:e2e": "tsx --test --test-concurrency=1 \"test/e2e/*.e2e.ts\"",
     "lint": "eslint -c ../scripts/eslint.backend.mjs .",
     "typecheck": "tsc -p tsconfig.json --noEmit",

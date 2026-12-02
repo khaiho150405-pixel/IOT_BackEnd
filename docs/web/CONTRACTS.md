@@ -1,3 +1,63 @@
+<!-- BACKEND:BEGIN (gói NB). Phần frontend của NF nằm giữa FRONTEND:BEGIN/END; hai bên không sửa phần của nhau. -->
+# Backend
+
+Mọi đường dẫn tính từ `backend/`. Đặt `NPM_CONFIG_CACHE` vào ổ F như PLAN mục 3.
+
+## Lệnh
+
+| Lệnh | Việc |
+|---|---|
+| `npm run check` (thư mục gốc) | lint → typecheck → unit backend → unit frontend → build → `check:public` → e2e backend → e2e frontend `--project=390`. `check:full` chạy e2e 3 kích thước. Tùy chọn `--skip-e2e`, `--only=lint,unit`, `--keep-going`. Đặt `AIOT_E2E_LOCK=<thư mục khóa>` để bước e2e tự lấy và gỡ khóa chung (mkdir). |
+| `npm run lint` · `typecheck` · `test` · `test:e2e` | ESLint (`../scripts/eslint.backend.mjs`, chỉ code mới; code cũ nằm trong `LEGACY`) · `tsc --noEmit` · `node:test` cho `test/**/*.test.ts` · `test/e2e/*.e2e.ts` |
+| `npm run sim:esp32 -- --url ws://127.0.0.1:<PORT>/aiot --token <DEVICE_TOKEN>` | ESP32 giả lập chạy tay (`--ack ok\|slow\|drop\|mismatch`) |
+| `npm run e2e:server -- --port <P> --control-port <C>` | Backend cô lập cho e2e (xem cuối mục) |
+
+## Thêm code cho một gói
+
+- **Module:** điền `src/web/<feature>/<feature>.module.ts` (stub có sẵn, đã đăng ký trong `src/web/index.ts`). Không sửa `main.ts`, `index.ts`. Dịch vụ cũ (`AuthService`, `AiotGateway`, `AiotService`, `DevicesService`, `SensorMonitor`, `LiveHub`, `HistoryStore`, `AiotMqttService`) và dịch vụ web (`DatabaseService`, `IdempotencyStore`, `LiveEvents`, `WebClock`) là global: inject bằng `@Inject(X)` (tsx không phát metadata kiểu).
+- **Quyền:** mỗi route có `@Require('authenticated' | 'device:view' | 'device:control' | 'device:chat' | 'device:manage', 'deviceId'?)` hoặc `@Public()` (`src/web/security/security.ts`). BM kiểm kê route theo hai dấu này.
+- **Bảng:** thực thể ở `src/web/<feature>/entities.ts` (`export function entities(postgres: boolean): EntitySchema[]`), migration ở `src/web/db/migrations/NNNN_ten.ts` (`export const migration: WebMigration = { id: 'NNNN_ten', async up(q) {...} }`), số theo khoảng của gói (PLAN 3.4). Cả hai được tìm theo tên tệp, không có danh sách chung. Viết DDL đúng như TypeORM sinh: `test/web/migrations.test.ts` đỏ nếu `synchronize` còn muốn đổi gì.
+- **CSDL:** `DatabaseService.dataSource()` (một DataSource duy nhất, không mở sql.js thứ hai), `dataDir()` (thư mục dữ liệu; `undefined` khi chạy bộ nhớ hoặc PostgreSQL).
+
+## SQLite và migration
+
+- SQLite: `synchronize: false`. `AuthService.ready()` gọi `runWebMigrations` ngay sau khi mở DB, trước mọi truy vấn khác (sửa ngoài danh sách NB, điều phối đã duyệt). Bảng `web_migrations(id, appliedAt)`. `0001_baseline` đúng DDL mà `synchronize` tạo ở `acb9690` (`IF NOT EXISTS`); `0002_idempotency`.
+- Có migration chờ trên tệp đã có dữ liệu thì chép tệp thành `aiot.sqlite.bak-<YYYYMMDDTHHMMSSZ>` trước. Mỗi migration chạy trong transaction cùng dòng `web_migrations`; lỗi thì rollback và báo đường dẫn bản sao.
+- PostgreSQL: giữ `synchronize: true`, đăng ký thêm thực thể web; chỉ có test schema (không có máy chủ PostgreSQL).
+
+## Lỗi
+
+Thân lỗi `{ statusCode, message, code, ...extra }` (giữ thân Nest cũ, thêm `code`). Ném `new WebError(code, message, extra?)` hoặc `dependencyUnavailable('ollama'|'bridge'|'gemini'|'tts', message)`. Mã: `VALIDATION` 400 · `UNAUTHENTICATED` 401 · `FORBIDDEN` 403 · `NOT_FOUND`, `DEVICE_OFFLINE` 404 · `DEVICE_BUSY`, `VERSION_CONFLICT`, `REQUEST_IN_PROGRESS`, `CONFLICT` 409 · `RATE_LIMITED` 429 · `INTERNAL` 500 · `TURN_FAILED` 502 · `DEPENDENCY_UNAVAILABLE` 503 (kèm `dependency`) · `ACK_TIMEOUT` 504. Lỗi Nest thiếu `code` được gán theo mã trạng thái; lỗi lạ trả 500 `INTERNAL` và không lộ chi tiết. `deviceError()` (`src/web/errors.ts`) đổi lỗi gateway; LED mất ACK nay trả 504 `ACK_TIMEOUT` (trước là 500).
+
+## Chống gửi trùng
+
+`@Idempotent({ required: true })` cho route mới (thiếu header → 400), `@Idempotent()` cho route cũ (header tùy chọn). Không dùng với handler `@Res()`. Header `Idempotency-Key`: 8–128 ký tự `[A-Za-z0-9_-]` (UUID). Phạm vi: người dùng + `METHOD path` + khóa. Cùng khóa: trả kết quả đã lưu kèm `Idempotent-Replayed: true`. Đang chạy: 409 `REQUEST_IN_PROGRESS`. Cùng khóa khác thân: 400. Giữ kết quả < 500 trong 24 giờ; 5xx hoặc tiến trình chết giữa chừng thì bỏ khóa (thử lại sẽ chạy lại, nên lệnh phải là "đặt trạng thái đích").
+
+## Live
+
+- `/api/live` giữ giao thức cũ. `ready` của chủ thêm `cursor`. Chủ nhận `{ type: 'event', event: { type, eventId, deviceId, at, refId? } }`; khách không bao giờ nhận. Phát bằng `liveEvents.publish({ type, deviceId, refId })` với loại `conversation.created`, `schedule.changed`, `schedule.ran`, `alert.opened`, `alert.closed`, `rule.ran`, `settings.changed`; `deviceId: null` gửi mọi chủ.
+- `GET /api/live/events?after=<eventId>` (cần đăng nhập) → `{ reset: false, events, cursor }`. Không có `after`, cursor của lần chạy server khác, hoặc cũ hơn bộ đệm 500 sự kiện → `{ reset: true, events: [], cursor }`: tải lại snapshot rồi đi tiếp từ `cursor` (khớp `src/api/live.ts` của NF).
+- Trạng thái thiết bị cho UI lấy từ snapshot: `connected`, `sensor.receivedAt` (= `lastSampleAt`). DK thêm chẩn đoán.
+
+## Trang và `/app/`
+
+- `/app/*`: tệp trong `public/app` (thư mục `AIOT_PUBLIC_DIR`, mặc định `<cwd>/public`). `assets/*` cache một năm `immutable`; tệp khác và `index.html` `no-cache`. Đường dẫn không có tệp → `index.html`; tệp có đuôi mà thiếu → 404; chưa build → 503. CSP của `/app/`: `script-src 'self'` (không inline), `style-src 'self' 'unsafe-inline'`, `connect-src 'self'`.
+- `WEB_APP_ROOT=legacy|app` (mặc định `legacy`, đọc lúc khởi động; giá trị khác làm backend dừng). Với `app`, `/`, `/dashboard`, `/mobile` chuyển 302 tới `/app/`. `/sw.js`, manifest, `/trust`, `/ca.crt`, icon và alias API giữ nguyên.
+- `cookie-parser` đã gắn trong `main.ts` cho BM.
+
+## Đồng hồ e2e
+
+Lịch, luật, cảnh báo dùng `WebClock.now()` thay `Date.now()` và kiểm việc đến hạn bằng vòng lặp ngắn, không dùng `setTimeout` dài. Chỉ khi `AIOT_E2E=1` mới có `POST /__test/clock` `{ at?: ISO|ms, advanceMs?, reset? }` → `{ now, offsetMs }`, và chỉ nhận yêu cầu gõ trực tiếp trên localhost.
+
+## E2E: `scripts/e2e-server.mjs`
+
+- Chạy `src/main.ts` qua tsx trong thư mục riêng `backend/.e2e/run-*` (DB, TLS, `.cache`, thư viện nhạc giả `chuong-thu`, `nhac-nen`). `DOTENV_CONFIG_PATH` trỏ tệp rỗng, env chỉ giữ biến hệ điều hành: không đọc `backend/.env` hay `backend/data/`. `PORT` cố định được (`--port`, `AIOT_E2E_PORT`), `HTTPS_PORT`, `MQTT_PORT` luôn ngẫu nhiên; `MDNS_ENABLED=false`, `AIOT_E2E=1`, chủ giả `chu-e2e` / `mat-khau-e2e-123`, `DEVICE_TOKEN` ngẫu nhiên, Ollama và bridge giả. Backend tự thoát khi e2e-server chết; thư mục chạy bị xóa khi dừng (hoặc ở lần chạy sau).
+- **Thư viện:** `startE2eServer({ webAppRoot: 'app', env: {...} })` → `baseUrl`, `liveWsUrl`, `owner`, `login()`, `sim`, `ollama.configure()`, `bridge.configure()`, `restart({ webAppRoot?, env? })` (giữ DB, cổng, giả lập), `stop()`.
+- **CLI (Playwright):** `node backend/scripts/e2e-server.mjs --port <P> --control-port <C> [--web-app-root app] [--no-sim] [--info-file f.json] [--log]` in một dòng `AIOT_E2E_READY {"baseUrl","controlUrl","deviceId","owner",...}` khi sẵn sàng (có thể chờ `http://127.0.0.1:<P>/health`). Dừng bằng SIGINT/SIGTERM hoặc `POST /stop`.
+- **API điều khiển** `http://127.0.0.1:<C>` (POST, JSON): `GET /info` · `/sim/connect` · `/sim/close` (đóng bình thường) · `/sim/freeze` (ngừng gửi và pong, socket vẫn mở) · `/sim/reboot {resetReason}` (uptime về 0) · `/sim/reconnect` (uptime tăng tiếp) · `/sim/ack {mode: ok|slow|drop|mismatch, delayMs}` · `/sim/sensor {temperature, humidity, valid}` · `/sim/speak` (lượt giọng nói, thiết bị bận) · `/ollama {delayMs, fail, down}` · `/bridge {transcript, delayMs, fail, down}` · `/restart {webAppRoot, env}`.
+- **Giả lập** `test/support/esp32-sim.ts` (`Esp32Sim`): giao thức firmware (hello; `sensor` ~2 s có `rssi`, `uptime_ms`, `reset_reason`; `ack`, `playback_done`, `error`), tràn `millis` (`uptimeStartMs`), firmware cũ (`resetReason: null`), chuỗi cảm biến (`sensors`, `queueSensors`). Stub: `test/support/stubs/ollama.ts` (bật/tắt đèn, mấy giờ, phát/dừng nhạc), `voice-bridge.ts`.
+<!-- BACKEND:END -->
+
 <!-- FRONTEND:BEGIN (gói NF). Phần backend của NB nằm ngoài hai dấu này; hai bên không sửa phần của nhau. -->
 # Frontend
 
