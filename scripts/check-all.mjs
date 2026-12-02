@@ -89,7 +89,10 @@ for (const step of steps) {
   if (step.lock) acquireLock();
   console.log(`\n=== ${step.name} ===`);
   const started = Date.now();
-  const result = spawnSync(step.run.cmd, step.run.args, { cwd: ROOT, env, stdio: 'inherit', shell: step.run.cmd === 'npm' });
+  // npm is a .cmd on Windows and needs a shell; its arguments are fixed strings from this file.
+  const result = step.run.cmd === 'npm' ?
+    spawnSync(['npm', ...step.run.args].join(' '), { cwd: ROOT, env, stdio: 'inherit', shell: true }) :
+    spawnSync(step.run.cmd, step.run.args, { cwd: ROOT, env, stdio: 'inherit' });
   if (step.lock) releaseLock();
   const ok = result.status === 0;
   results.push({ name: step.name, status: ok ? 'xanh' : 'ĐỎ', ms: Date.now() - started });

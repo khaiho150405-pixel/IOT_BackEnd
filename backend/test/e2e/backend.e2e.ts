@@ -75,6 +75,16 @@ test('e2e backend: simulator, LED with ACK, typed command, owner events, clock, 
       body: JSON.stringify({ advanceMs: 3_600_000 }) })).json();
     assert.equal(clock.offsetMs, 3_600_000);
 
+    // Busy: a voice turn in progress (slow speech recognition) refuses the LED with 409 DEVICE_BUSY.
+    server.bridge.configure({ delayMs: 2500, transcript: 'trợ lý ơi mấy giờ rồi' });
+    sim.speak();
+    await until(async () => {
+      const response = await led(true);
+      return response.status === 409 && (await response.json()).code === 'DEVICE_BUSY';
+    }, 4000);
+    server.bridge.configure({ delayMs: 0 });
+    await until(async () => (await led(true)).status === 201, 20_000);
+
     // Device offline: closing the simulator.
     await sim.close();
     await until(async () => (await led(true)).status === 404);
