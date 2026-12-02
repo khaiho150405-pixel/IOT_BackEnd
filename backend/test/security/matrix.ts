@@ -74,6 +74,14 @@ export const MATRIX: MatrixRow[] = [
   // Without an Idempotency-Key the new music routes answer 400 after the gate: that proves the account passed it.
   { route: 'POST /api/devices/:deviceId/music/play', access: 'device:control', body: { trackId: 'khong-co' }, expect: gated(400) },
   { route: 'POST /api/devices/:deviceId/music/stop', access: 'device:control', body: {}, expect: gated(400) },
+  // Timers and light schedules (HG): writes without an Idempotency-Key answer 400 after the gate.
+  { route: 'GET /api/devices/:deviceId/timers', access: 'device:view', expect: gated(200) },
+  { route: 'POST /api/devices/:deviceId/timers', access: 'device:control', body: { seconds: 60 }, expect: gated(400) },
+  { route: 'DELETE /api/devices/:deviceId/timers/:timerId', access: 'device:control', path: '/api/devices/desk/timers/nobody', expect: gated(400) },
+  { route: 'GET /api/devices/:deviceId/schedules', access: 'device:view', expect: gated(200) },
+  { route: 'POST /api/devices/:deviceId/schedules', access: 'device:control', body: { time: '07:00', days: [1], action: 'led_on' }, expect: gated(400) },
+  { route: 'PATCH /api/devices/:deviceId/schedules/:scheduleId', access: 'device:control', path: '/api/devices/desk/schedules/nobody', body: { version: 1 }, expect: gated(400) },
+  { route: 'DELETE /api/devices/:deviceId/schedules/:scheduleId', access: 'device:control', path: '/api/devices/desk/schedules/nobody', expect: gated(400) },
   { route: 'GET /api/devices/:deviceId/history', access: 'device:view', expect: gated(200) },
   { route: 'GET /api/mobile/devices/:deviceId/history', access: 'device:view', expect: gated(200) },
   { route: 'GET /api/devices/:deviceId/history.csv', access: 'device:view', path: '/api/devices/desk/history.csv?range=7d', expect: gated(200) },   // MT

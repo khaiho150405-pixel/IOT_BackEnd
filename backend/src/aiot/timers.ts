@@ -69,6 +69,15 @@ export class TimerStore {
     return removed;
   }
 
+  /** Removes one entry of the device (web app "Hủy"); undefined when there is none with that id. */
+  cancelOne(deviceId: string, id: string): TimerEntry | undefined {
+    const entry = this.entries.get(id);
+    if (!entry || entry.deviceId !== deviceId) return undefined;
+    this.remove(id);
+    this.changed(deviceId);
+    return entry;
+  }
+
   list(deviceId: string): TimerEntry[] {
     return [...this.entries.values()].filter(e => e.deviceId === deviceId).sort((a, b) => a.dueAt - b.dueAt);
   }
