@@ -21,7 +21,9 @@ import { MdnsHandle, startMdns } from './network/mdns';
 import { MANIFEST, SERVICE_WORKER, appIcon } from './network/pwa';
 import { CoreServicesModule } from './web/core-services.module';
 import { webModules } from './web/index';
-import { deviceError } from './web/errors';
+import { DeviceControlService } from './web/device-control/device-control.service';
+import type { ControlContext } from './web/device-control/device-control.service';
+import { Idempotent } from './web/db/idempotency';
 import { network, publicDir, redirectToHttps, webAppRoot } from './web/app-shell/app-shell';
 import { Public } from './web/security/security';
 
@@ -48,12 +50,19 @@ function sendRootPage(response: any, file: string, req: any) {
   return sendPage(response, file, req);
 }
 
+/** Who is calling and with which Idempotency-Key, for the audit trail written by DeviceControlService. */
+function controlContext(req: any): ControlContext {
+  const key = req.headers?.['idempotency-key'];
+  return { actor: { user: currentUser(req), source: clientSource(req), ip: clientIp(req) }, requestId: typeof key === 'string' ? key : undefined };
+}
+
 @Controller()
 class HealthController {
   constructor(@Inject(AiotGateway) private readonly gateway: AiotGateway,
     @Inject(AuthService) private readonly auth: AuthService,
     @Inject(DevicesService) private readonly devicesView: DevicesService,
-    @Inject(SensorMonitor) private readonly monitor: SensorMonitor) {}
+    @Inject(SensorMonitor) private readonly monitor: SensorMonitor,
+    @Inject(DeviceControlService) private readonly control: DeviceControlService) {}
 
   @Get('health') @Public() health() {
     return {
@@ -155,20 +164,13 @@ class HealthController {
     return { devices: await this.devicesView.visibleDevices(currentUser(req)) };
   }
 
+  /** LED on/off: waits for the board's ACK (504 ACK_TIMEOUT). The Idempotency-Key header is optional here (old pages). */
   @Post(['api/devices/:deviceId/led', 'api/dashboard/devices/:deviceId/led', 'api/mobile/devices/:deviceId/led'])
   @Require('device:control', 'deviceId')
+  @Idempotent()
   async setLed(@Req() req: any, @Param('deviceId') deviceId: string, @Body() body: any) {
     if (typeof body?.enabled !== 'boolean') throw new BadRequestException('enabled phải là true hoặc false.');
-    const entry = { user: currentUser(req), source: clientSource(req), action: body.enabled ? 'led:on' : 'led:off',
-      deviceId, ip: clientIp(req) } as const;
-    try {
-      const result = await this.gateway.setDashboardLed(deviceId, body.enabled);
-      void this.auth.audit(entry);
-      return result;
-    } catch (error) {
-      void this.auth.audit({ ...entry, result: 'error', detail: (error as Error).message });
-      deviceError(error, 'ESP32 đang xử lý lượt giọng nói.');
-    }
+    return this.control.setLed(deviceId, body.enabled, controlContext(req));
   }
 
   /** Sensor history (averages with min/max per bucket) and the alert limits to draw on the chart. */
@@ -197,18 +199,11 @@ class HealthController {
 
   @Post(['api/devices/:deviceId/text', 'api/dashboard/devices/:deviceId/text', 'api/mobile/devices/:deviceId/text'])
   @Require('device:chat', 'deviceId')
+  @Idempotent()
   async submitText(@Req() req: any, @Param('deviceId') deviceId: string, @Body() body: any) {
     if (typeof body?.text !== 'string' || !body.text.trim() || [...body.text].length > 400)
       throw new BadRequestException('Nhập câu dài tối đa 400 ký tự.');
-    const entry = { user: currentUser(req), source: clientSource(req), action: 'chat', deviceId, ip: clientIp(req) } as const;
-    try {
-      const result = await this.gateway.submitDashboardText(deviceId, body.text);
-      void this.auth.audit({ ...entry, detail: `${body.text.slice(0, 200)} -> ${result.intent}` });
-      return result;
-    } catch (error) {
-      void this.auth.audit({ ...entry, result: 'error', detail: (error as Error).message });
-      deviceError(error, 'ESP32 đang xử lý lượt khác.');
-    }
+    return this.control.submitText(deviceId, body.text, controlContext(req));
   }
 }
 @Module({

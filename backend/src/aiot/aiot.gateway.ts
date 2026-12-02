@@ -15,6 +15,7 @@ import { SensorMonitor } from './sensor-monitor';
 import { AuthService } from '../auth/auth.service';
 import { routeUpgrade } from '../network/upgrade';
 import { laptopAddressFor } from '../network/mdns';
+import { DeviceDiagnostics } from '../web/device-control/diagnostics';
 
 interface Session {
   ws: WebSocket;
@@ -52,6 +53,10 @@ interface Session {
   ledKnown: boolean;
   supportsCountdown?: boolean;
   musicPlaying?: boolean;
+  /** A song started from the app (not by a voice turn): the one "stop" must end. */
+  music?: { id: string; trackId: string; title: string };
+  /** The last LED command that timed out: an ACK that still arrives later corrects the state. */
+  lateAck?: { id: string; action: string };
   lastTempColorAt: number;
 }
 
@@ -83,6 +88,8 @@ export class AiotGateway implements OnModuleDestroy {
   private deviceUptime = new Map<string, number>();
   private oled = new OledRenderer();
   private music = new MusicLibrary();
+  /** Uptime, RSSI and reset reason of every board; DeviceControlService stores what it emits. */
+  readonly diagnostics = new DeviceDiagnostics();
   constructor(
     @Inject(AiotService) private ai: AiotService,
     @Inject(HistoryStore) private history: HistoryStore,
@@ -288,6 +295,12 @@ ${alert.message}`);
             `${Number.isInteger(message.reset_reason) ? `, reason: ${RESET_REASONS[message.reset_reason] ?? message.reset_reason}` : ''})`);
         this.deviceUptime.set(s.id, message.uptime_ms);
       }
+      if (s.id) this.diagnostics.observe(s.id, {
+        uptimeMs: Number.isFinite(message.uptime_ms) ? message.uptime_ms : null,
+        rssiDbm: Number.isFinite(message.rssi) ? Math.round(message.rssi) : null,
+        resetReasonCode: Number.isInteger(message.reset_reason) ? message.reset_reason : null,
+        at: Date.now(),
+      });
       if (Number.isInteger(message.mic_slot) && message.mic_slot !== s.micSlot) {
         s.micSlot = message.mic_slot;
         console.log(`Device ${s.id} microphone slot ${message.mic_slot} (scores ${JSON.stringify(message.mic_scores)})`);
@@ -313,6 +326,13 @@ ${alert.message}`);
         s.pending.resolve();
       }
       else s.pending.reject(new Error('LED acknowledgement mismatch'));
+    } else if (message.type === 'ack' && !s.pending && s.lateAck && message.id === s.lateAck.id) {
+      // The ACK came after the timeout: the board did run the command, so fix the state we show.
+      if (message.device === 'led' && message.action === s.lateAck.action && typeof message.enabled === 'boolean') {
+        s.ledEnabled = message.enabled;
+        if (s.id) this.mqtt?.publishState(s.id!, { connected: true, ledEnabled: s.ledEnabled, busy: s.busy });
+      }
+      s.lateAck = undefined;
     } else if (message.type === 'playback_done' && s.playback && s.playback.id === message.id) {
       s.playback.resolve();
     } else if (message.type === 'interrupt') {
@@ -340,6 +360,8 @@ ${alert.message}`);
       connectedAt: new Date(s.connectedAt).toISOString(),
       busy: s.busy,
       ledEnabled: s.ledEnabled,
+      // Song started from the app, or a voice turn's song (no id): shown to signed-in accounts only.
+      playing: s.music ? { playbackId: s.music.id, trackId: s.music.trackId, title: s.music.title } : s.musicPlaying ? { playbackId: null, trackId: null, title: null } : null,
       sensor: s.sensor ? {
         temperature: s.sensor.temperature,
         humidity: s.sensor.humidity,
@@ -414,6 +436,7 @@ ${alert.message}`);
       const finish = (error?: Error) => {
         clearTimeout(timer); clearInterval(resend); signal.removeEventListener('abort', aborted);
         if (s.pending?.id === id) s.pending = undefined;
+        if (error?.message === 'LED acknowledgement timed out') s.lateAck = { id, action };
         const elapsed = Math.round(performance.now() - started);
         if (error || elapsed > 1000 || process.env.DEVICE_DEBUG === '1')
           console[error ? 'warn' : 'log'](`LED ${action} ${error ? 'failed' : 'ack'} after ${elapsed} ms (${attempts} send${attempts > 1 ? 's' : ''}) device=${s.id}`);
@@ -468,6 +491,66 @@ ${alert.message}`);
         error => { signal.removeEventListener('abort', aborted); reject(error); });
       if (signal.aborted) { signal.removeEventListener('abort', aborted); aborted(); }
     });
+  }
+
+  /** Songs the app may start (same library as the voice assistant). */
+  async musicTracks(): Promise<Array<{ id: string; title: string }>> {
+    return (await this.music.catalog()).map(({ id, title }) => ({ id, title }));
+  }
+
+  /**
+   * Starts a song on the board, like a voice "phát nhạc" but without the AI. The device is busy
+   * for the whole song, so a second play (or an LED command) gets DEVICE_BUSY.
+   */
+  async playMusic(deviceId: string, trackId: string): Promise<{ playbackId: string; trackId: string; title: string }> {
+    const session = [...this.sessions].find(s => s.id === deviceId && s.ws.readyState === WebSocket.OPEN);
+    if (!session) throw new Error('DEVICE_OFFLINE');
+    if (session.busy || session.pending) throw new Error('DEVICE_BUSY');
+    const track = (await this.music.catalog()).find(row => row.id === trackId);
+    if (!track) throw new Error('TRACK_NOT_FOUND');
+    if (session.busy || session.pending || session.ws.readyState !== WebSocket.OPEN) throw new Error('DEVICE_BUSY');
+    const controller = new AbortController();
+    session.busy = true; session.controller = controller; session.detector.reset();
+    this.publishBusy(session);
+    let pcm: Buffer;
+    try { pcm = await this.music.read(trackId); }
+    catch (error) {
+      session.busy = false; session.controller = undefined; this.publishBusy(session);
+      throw error;
+    }
+    const music = { id: randomUUID(), trackId, title: track.title };
+    session.music = music; session.musicPlaying = true;
+    void (async () => {
+      try {
+        this.send(session, { type: 'status', state: 'thinking' });
+        await this.stream(session, pcm, controller.signal, true);
+      } catch (error) {
+        if (!controller.signal.aborted) console.warn(`Music ${trackId} stopped early on ${deviceId}: ${(error as Error).message}`);
+      } finally {
+        controller.abort();
+        session.music = undefined; session.musicPlaying = false; session.controller = undefined;
+        session.detector.reset(); session.busy = false; this.publishBusy(session);
+        if (session.ws.readyState === WebSocket.OPEN) {
+          try { this.send(session, { type: 'audio_stop' }); this.sendListening(session); } catch { session.ws.close(1011, 'delivery failed'); }
+        }
+      }
+    })();
+    return { playbackId: music.id, trackId, title: track.title };
+  }
+
+  /**
+   * Ends the song playing right now (from the app or from a voice turn). With `playbackId` it only
+   * acts on that very playback, so a late click on an old screen cannot cut a newer song.
+   */
+  stopMusic(deviceId: string, playbackId?: string): { stopped: boolean; playbackId?: string } {
+    const session = [...this.sessions].find(s => s.id === deviceId && s.ws.readyState === WebSocket.OPEN);
+    if (!session) throw new Error('DEVICE_OFFLINE');
+    if (!session.music && !session.musicPlaying) return { stopped: false };
+    if (playbackId && session.music && session.music.id !== playbackId) return { stopped: false, playbackId: session.music.id };
+    const current = session.music?.id;
+    session.controller?.abort(new Error('Stopped'));
+    try { this.send(session, { type: 'audio_stop' }); } catch { /* the stream's own cleanup closes */ }
+    return { stopped: true, playbackId: current };
   }
 
   submitDashboardText(deviceId: string, text: string): Promise<{

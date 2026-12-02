@@ -1,5 +1,10 @@
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
+import { DeviceControlService } from './device-control.service';
 
-/** Stub do NB tạo; gói DK điền: DeviceControlService: đèn có ACK, nhạc, lệnh gõ. Đã đăng ký sẵn trong web/index.ts. */
-@Module({})
+/**
+ * DeviceControlService: the only way REST, schedules and rules drive the board (LED with ACK,
+ * music, typed text). Global so the legacy routes in main.ts and other web modules can inject it.
+ */
+@Global()
+@Module({ providers: [DeviceControlService], exports: [DeviceControlService] })
 export class DeviceControlModule {}

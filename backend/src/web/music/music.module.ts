@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
+import { MusicController } from './music.controller';
 
-/** Stub do NB tạo; gói DK điền: GET/POST /devices/:id/music/.... Đã đăng ký sẵn trong web/index.ts. */
-@Module({})
+/** GET/POST /api/devices/:id/music/...; the work is done by DeviceControlService (global). */
+@Module({ controllers: [MusicController] })
 export class MusicModule {}
