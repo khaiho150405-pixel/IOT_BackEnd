@@ -37,6 +37,11 @@ Nhánh `web/lu`, tách từ `feature/web-app` d82011d (đã có CB). Tạm dừn
 - **E2E `frontend/e2e/rules.spec.ts` (390):** khách cần đăng nhập; mẫu qua 3 bước (giữ rút còn 3 giây) + chuỗi cảm biến 90 % → bật đèn có ACK, giữ cao không chạy thêm, bố cục, axe, ảnh 390; ngắt ESP32 → thông báo vào hộp Cảnh báo với nhãn "Thông báo từ luật", luật đèn khi offline ghi lỗi; mốc giờ theo đồng hồ e2e → nói (ok hoặc lỗi có lý do tùy stub TTS), nối lại hai lần trong thời gian chờ → lần sau bỏ qua có lý do.
 - Ảnh 390: `frontend/e2e-screenshots/390-luat.png` (git bỏ qua).
 
+## Kết quả `npm run check` (03/12, trên feature/web-app d82011d, chưa có gì mới để rebase)
+- Xanh: lint, typecheck, unit backend 192/192, unit frontend 134/134, build, check:public, e2e backend 4/4.
+- **E2E 390 ĐỎ vì máy hết bộ nhớ, không phải lỗi test:** Chromium "Target crashed", worker thoát mã 3221225794; 9 ca hỏng ở nhiều spec cũ (hội thoại, môi trường, PWA, phòng, lịch, bảo mật, smoke) và ca đầu của `rules.spec.ts`; 3 ca luật còn lại chưa chạy. 13 ca khác đạt. Claude Code cũng dừng tiến trình check vì thiếu RAM. Khóa e2e đã được check tự gỡ.
+- Còn phải chạy lại e2e 390 khi máy đủ RAM (lệnh dưới), chưa báo worker_done.
+
 ## Lệnh chạy lại
 - `npm --prefix backend test`, `npm --prefix frontend test`.
 - E2E: `AIOT_E2E_LOCK=F:/HK1_Nam04/IOT/.e2e.lock npm run check` (tự chờ, lấy và chỉ gỡ khóa của mình).
