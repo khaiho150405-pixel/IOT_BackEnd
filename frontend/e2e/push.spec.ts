@@ -43,8 +43,13 @@ async function fakePushManager(context: BrowserContext, phone: Subscriber) {
   }, phone.json());
 }
 
+/** Waits (bounded) until /sw.js is active for this page. */
+async function swReady(page: Page) {
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r?.active?.state ?? 'none')), { timeout: 20_000 }).toBe('activated');
+}
+
 async function enablePush(page: Page) {
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  await swReady(page);
   await page.goto('/app/thong-bao');
   await expect(page.getByRole('heading', { name: 'Thông báo', level: 2 })).toBeVisible();
   await page.getByTestId('push-enable').click();
@@ -100,10 +105,10 @@ test.describe('Web Push', () => {
     await page.getByTestId('logout').click();
   });
 
-  test('service worker hiện thông báo khi nhận sự kiện push, bấm thì mở màn Cảnh báo', async ({ page, context, openGuest }) => {
+  test('service worker hiện thông báo khi nhận sự kiện push (chỉ chữ chung, đường dẫn trong app)', async ({ page, context, openGuest }) => {
     await context.grantPermissions(['notifications']);
     await openGuest();
-    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+    await swReady(page);
     const cdp = await context.newCDPSession(page);
     const registrations: string[] = [];
     cdp.on('ServiceWorker.workerRegistrationUpdated', event => {
@@ -111,16 +116,27 @@ test.describe('Web Push', () => {
     });
     await cdp.send('ServiceWorker.enable');
     await expect.poll(() => registrations.length).toBeGreaterThan(0);
+    // Record what the real /sw.js asks the browser to show (headless Chromium may not keep a notification list).
+    const worker = context.serviceWorkers().find(w => w.url().endsWith('/sw.js')) ?? await context.waitForEvent('serviceworker');
+    await worker.evaluate(() => {
+      const scope = self as unknown as { shown: unknown[]; registration: ServiceWorkerRegistration };
+      scope.shown = [];
+      const original = scope.registration.showNotification.bind(scope.registration);
+      scope.registration.showNotification = (title: string, options?: NotificationOptions) => {
+        scope.shown.push({ title, body: options?.body, tag: options?.tag, url: (options?.data as { url?: string } | undefined)?.url });
+        return original(title, options).catch(() => undefined);
+      };
+    });
+    const shown = () => worker.evaluate(() => (self as unknown as { shown: unknown[] }).shown);
     const origin = new URL(page.url()).origin;
     await cdp.send('ServiceWorker.deliverPushMessage', { origin, registrationId: registrations.at(-1)!,
       data: JSON.stringify({ title: 'Có cảnh báo phòng', body: 'Mở ứng dụng để xem chi tiết.', url: '/app/canh-bao', tag: 'alert-e2e' }) });
-    const shown = () => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications())
-      .map(n => ({ title: n.title, body: n.body, tag: n.tag, url: (n.data as { url?: string } | null)?.url })));
     await expect.poll(shown).toEqual([{ title: 'Có cảnh báo phòng', body: 'Mở ứng dụng để xem chi tiết.', tag: 'alert-e2e', url: '/app/canh-bao' }]);
-    // A payload that is not JSON still shows only the generic text.
+    // A payload that is not JSON, or one pointing elsewhere, still shows only the generic text and opens Cảnh báo.
     await cdp.send('ServiceWorker.deliverPushMessage', { origin, registrationId: registrations.at(-1)!, data: 'không phải JSON' });
-    await expect.poll(async () => (await shown()).map(n => n.title)).toContain('Có cảnh báo phòng');
-    expect((await shown()).every(n => n.title === 'Có cảnh báo phòng')).toBe(true);
+    await cdp.send('ServiceWorker.deliverPushMessage', { origin, registrationId: registrations.at(-1)!, data: JSON.stringify({ url: 'https://evil.example/' }) });
+    await expect.poll(async () => (await shown()).length).toBe(3);
+    for (const item of (await shown()).slice(1)) expect(item).toMatchObject({ title: 'Có cảnh báo phòng', url: '/app/canh-bao' });
     await cdp.detach();
   });
 
