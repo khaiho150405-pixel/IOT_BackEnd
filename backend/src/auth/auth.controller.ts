@@ -3,6 +3,7 @@ import {
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { Require, clientIp, clientSource, currentUser, httpError, isDirectLocal } from './auth.guard';
+import { Public } from '../web/security/security';
 
 
 @Controller('api')
@@ -13,12 +14,14 @@ export class AuthController {
 
   /** Lets the login page decide between "create owner" and "sign in". */
   @Get('auth/status')
+  @Public()
   async status() {
     return { setupRequired: !(await this.auth.hasUsers()) };
   }
 
   /** First run only, and only typed on the machine running the backend (never through a tunnel). */
   @Post('auth/setup')
+  @Public()
   async setup(@Req() req: any, @Body() body: any) {
     if (!isDirectLocal(req)) throw new ForbiddenException('Tạo tài khoản chủ nhà chỉ làm được trên máy chạy backend.');
     try {
@@ -29,6 +32,7 @@ export class AuthController {
   }
 
   @Post('auth/login')
+  @Public()
   async login(@Req() req: any, @Body() body: any) {
     try {
       const tokens = await this.auth.login(body?.username, body?.password, clientIp(req), req.headers['user-agent']);
@@ -42,11 +46,13 @@ export class AuthController {
   }
 
   @Post('auth/refresh')
+  @Public()
   async refresh(@Req() req: any, @Body() body: any) {
     try { return await this.auth.refresh(body?.refreshToken, req.headers['user-agent']); } catch (error) { httpError(error); }
   }
 
   @Post('auth/logout')
+  @Public()
   async logout(@Body() body: any) {
     await this.auth.logout(body?.refreshToken);
     return { ok: true };

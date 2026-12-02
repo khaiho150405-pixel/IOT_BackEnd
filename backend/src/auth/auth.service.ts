@@ -257,13 +257,14 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Ends the sign-in this refresh token belongs to (its whole family). Returns whose it was, if known. */
-  async logout(refreshToken: string): Promise<{ userId: string; familyId: string } | undefined> {
+  async logout(refreshToken: string): Promise<{ userId: string; username: string; familyId: string } | undefined> {
     await this.ready();
     if (typeof refreshToken !== 'string' || !refreshToken) return undefined;
     const row = await this.refreshTokens().findOneBy({ tokenHash: sha256(refreshToken) });
     if (!row) return undefined;
     await this.revokeFamily(row, 'logout');
-    return { userId: row.userId, familyId: row.familyId ?? row.id };
+    const user = await this.users().findOneBy({ id: row.userId });
+    return { userId: row.userId, username: user?.username ?? '?', familyId: row.familyId ?? row.id };
   }
 
   /** Revokes a row's family; a row from before families existed stands for every session of its user. */
@@ -428,7 +429,8 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       if (input.roomId && !await this.rooms().findOneBy({ id: input.roomId })) throw new AuthError(404, 'Không tìm thấy phòng.');
       changes.roomId = input.roomId || null;
     }
-    await this.devices().update({ id }, changes);
+    // TypeORM rejects an UPDATE without columns (was a 500 for an empty body).
+    if (Object.keys(changes).length) await this.devices().update({ id }, changes);
     return { ...device, ...changes };
   }
   async listRooms(): Promise<Room[]> { await this.ready(); return this.rooms().find({ order: { createdAt: 'ASC' } }); }
