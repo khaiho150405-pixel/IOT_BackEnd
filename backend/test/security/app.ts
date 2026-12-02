@@ -6,6 +6,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AddressInfo } from 'node:net';
+import { request as httpRequest } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { PUBLIC_ROUTE } from '../../src/web/security/security';
 
@@ -91,12 +92,21 @@ export async function request(url: string, init: { method?: string; token?: stri
   if (init.origin) headers.Origin = init.origin;
   if (init.cookie) headers.Cookie = init.cookie;
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
-  const response = await fetch(url, { method: init.method ?? 'GET', headers, redirect: 'manual',
-    body: init.body !== undefined ? JSON.stringify(init.body) : undefined });
-  const text = await response.text();
+  // node:http rather than fetch: tests must be able to set Host (tunnel) and see every Set-Cookie.
+  const { status, rawHeaders, text } = await new Promise<{ status: number; rawHeaders: Record<string, string | string[] | undefined>; text: string }>((resolve, reject) => {
+    const req = httpRequest(url, { method: init.method ?? 'GET', headers }, res => {
+      const chunks: Buffer[] = [];
+      res.on('data', chunk => chunks.push(chunk));
+      res.on('end', () => resolve({ status: res.statusCode!, rawHeaders: res.headers, text: Buffer.concat(chunks).toString('utf8') }));
+    });
+    req.on('error', reject);
+    req.end(init.body !== undefined ? JSON.stringify(init.body) : undefined);
+  });
+  const response = new Headers();
+  for (const [name, value] of Object.entries(rawHeaders)) for (const v of [value ?? []].flat()) response.append(name, v);
   let body: any = text;
   try { body = text ? JSON.parse(text) : undefined; } catch { /* not JSON */ }
-  return { status: response.status, headers: response.headers, body, text };
+  return { status, headers: response, body, text };
 }
 
 export interface RouteInfo { method: string; path: string; controller: string; handler: string; access: string }

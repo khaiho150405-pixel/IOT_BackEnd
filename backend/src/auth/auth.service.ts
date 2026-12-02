@@ -262,7 +262,9 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     if (typeof refreshToken !== 'string' || !refreshToken) return undefined;
     const row = await this.refreshTokens().findOneBy({ tokenHash: sha256(refreshToken) });
     if (!row) return undefined;
+    const active = await this.familyActive(row.familyId ?? row.id) || !row.revokedAt;
     await this.revokeFamily(row, 'logout');
+    if (!active) return undefined;
     const user = await this.users().findOneBy({ id: row.userId });
     return { userId: row.userId, username: user?.username ?? '?', familyId: row.familyId ?? row.id };
   }
