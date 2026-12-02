@@ -38,7 +38,7 @@ function renderRules(handler: (path: string, init: RequestInit) => Response, can
 describe('RulesPage', () => {
   it('sample rule: three steps to the preview, then saves with an Idempotency-Key', async () => {
     let rules: Rule[] = [];
-    const ctx = renderRules((path, init) => {
+    const ctx = renderRules((_path, init) => {
       if (init.method === 'POST') { rules = [rule()]; return jsonResponse(201, rules[0]); }
       return jsonResponse(200, { now: new Date().toISOString(), rules, runs: [], limits: LIMITS });
     });
