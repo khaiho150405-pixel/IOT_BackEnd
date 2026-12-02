@@ -1,4 +1,7 @@
 import type { FeatureRoute } from '../../app/featureTypes';
+import { EnvironmentPage } from './EnvironmentPage';
 
-/** Stub from NF. The package that owns this feature adds its routes here. */
-export const routes: FeatureRoute[] = [];
+/** MT: history and CSV need an account (device:view). */
+export const routes: FeatureRoute[] = [
+  { path: '/moi-truong', element: <EnvironmentPage />, requiresLogin: true },
+];
