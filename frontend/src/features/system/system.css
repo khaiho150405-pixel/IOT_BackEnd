@@ -1,0 +1,33 @@
+/* Màn Hệ thống (gói AI). Màu lấy từ tokens.css; trạng thái luôn kèm biểu tượng và chữ. */
+.sys-grid { display: grid; gap: 16px; min-width: 0; }
+@media (min-width: 900px) { .sys-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+.sys h3, .sys h4 { margin: 0; }
+.sys p { margin: 0; overflow-wrap: anywhere; }
+
+.sys-services { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.sys-service { display: grid; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--border); min-width: 0; }
+.sys-service:last-child { border-bottom: 0; padding-bottom: 0; }
+.sys-service-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.sys-now { background: var(--surface-2); border-radius: var(--radius-sm); padding: 12px; display: grid; gap: 6px; }
+.sys-reason { color: var(--warn); font-weight: 600; }
+
+.sys-numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.sys-numbers > div { background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 12px; min-width: 0; }
+.sys-numbers dt { color: var(--muted); font-size: 0.875rem; }
+.sys-numbers dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sys-numbers dd:first-of-type { font-size: 1.125rem; font-weight: 700; }
+.sys-numbers dd.muted { font-size: 0.8125rem; }
+.sys-gpus { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+
+.sys-stages, .sys-pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px 12px; margin: 0; }
+.sys-stages div, .sys-pairs div { display: flex; flex-direction: column; min-width: 0; }
+.sys-stages dt, .sys-pairs dt { font-size: 0.8125rem; color: var(--muted); }
+.sys-stages dd, .sys-pairs dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+.sys-effective { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; }
+.sys-switch { justify-content: space-between; text-align: left; white-space: normal; padding-top: 8px; padding-bottom: 8px; }
+.sys-switch span { font-weight: 500; }
+
+.sys-notice { margin: 0; padding: 10px 12px; border-radius: var(--radius-sm); font-weight: 600; }
+.sys-notice[data-tone="ok"] { background: var(--ok-soft); color: var(--ok); }
+.sys-notice[data-tone="warn"] { background: var(--warn-soft); color: var(--warn); }

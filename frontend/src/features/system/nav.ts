@@ -1,4 +1,6 @@
 import type { NavItem } from '../../app/featureTypes';
 
-/** Stub from NF. The package that owns this feature adds its menu entries here. */
-export const navItems: NavItem[] = [];
+/** AI: màn Hệ thống nằm trong tab "Thêm" trên điện thoại. */
+export const navItems: NavItem[] = [
+  { id: 'system', label: 'Hệ thống', path: '/he-thong', icon: '⚙', tab: 'more', order: 80 },
+];

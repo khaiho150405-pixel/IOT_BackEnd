@@ -1,4 +1,7 @@
 import type { FeatureRoute } from '../../app/featureTypes';
+import { SystemPage } from './SystemPage';
 
-/** Stub from NF. The package that owns this feature adds its routes here. */
-export const routes: FeatureRoute[] = [];
+/** AI: số đo máy chủ và cài đặt trợ lý chỉ dành cho tài khoản đã đăng nhập. */
+export const routes: FeatureRoute[] = [
+  { path: '/he-thong', element: <SystemPage />, requiresLogin: true },
+];
