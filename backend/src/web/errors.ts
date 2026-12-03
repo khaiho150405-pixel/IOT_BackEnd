@@ -63,7 +63,7 @@ export function errorBody(exception: unknown): { status: number; body: ErrorBody
  */
 export function deviceError(error: unknown, busyMessage: string): never {
   const message = (error as Error)?.message;
-  if (message === 'DEVICE_OFFLINE') throw new WebError('DEVICE_OFFLINE', 'ESP32 đang offline.');
+  if (message === 'DEVICE_OFFLINE') throw new WebError('DEVICE_OFFLINE', 'ESP32 đang ngoại tuyến.');
   if (message === 'DEVICE_BUSY') throw new WebError('DEVICE_BUSY', busyMessage);
   if (message === 'TURN_FAILED') throw new WebError('TURN_FAILED', 'AI chưa xử lý được câu này. Kiểm tra backend/API rồi thử lại.');
   if (message === 'LED acknowledgement timed out') throw new WebError('ACK_TIMEOUT', 'ESP32 chưa xác nhận lệnh đèn.');

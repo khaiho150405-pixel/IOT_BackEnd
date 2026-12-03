@@ -12,7 +12,7 @@ export function commandMessage(state: CommandState | null, error: ApiError | nul
     case 'failed':
       if (!error) return 'Lỗi không rõ.';
       if (error.code === 'DEVICE_BUSY') return `ESP32 đang bận (giọng nói hoặc phát nhạc): ${what} chưa chạy. Thử lại sau giây lát.`;
-      if (error.code === 'DEVICE_OFFLINE') return `ESP32 đang offline: ${what} chưa chạy.`;
+      if (error.code === 'DEVICE_OFFLINE') return `ESP32 đang ngoại tuyến: ${what} chưa chạy.`;
       return error.userMessage;
     default: return null;
   }

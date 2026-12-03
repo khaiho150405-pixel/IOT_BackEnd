@@ -45,12 +45,12 @@ test.describe('Đèn', () => {
     await expect(page.getByRole('button', { name: 'Kiểm tra lại trạng thái đèn' })).toBeVisible();
   });
 
-  test('ESP32 offline: nút khóa và nói rõ lý do', async ({ page, openGuest, signIn, sim }) => {
+  test('ESP32 ngoại tuyến: nút khóa và nói rõ lý do', async ({ page, openGuest, signIn, sim }) => {
     await openGuest();
     await signIn();
     await sim.setDevice(false);
     await expect(page.getByTestId('led-toggle')).toBeDisabled();
-    await expect(page.getByTestId('led-lock')).toContainText('ESP32 đang offline');
+    await expect(page.getByTestId('led-lock')).toContainText('ESP32 đang ngoại tuyến');
   });
 
   test('ESP32 đang bận với lượt giọng nói: khóa với lý do riêng, rồi mở lại', async ({ page, openGuest, signIn, sim }) => {

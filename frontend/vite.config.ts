@@ -1,11 +1,12 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath } from 'node:url';
 
 // Build goes straight into the backend's static folder; NestJS serves it under /app/.
 export default defineConfig({
   base: '/app/',
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   build: {
     outDir: fileURLToPath(new URL('../backend/public/app', import.meta.url)),
     emptyOutDir: true,

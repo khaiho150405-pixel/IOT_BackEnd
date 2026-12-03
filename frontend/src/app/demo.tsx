@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { FlaskConical } from 'lucide-react';
 import { useHttp } from '../api/services';
+import { Banner } from '../ui';
 
 /**
  * `npm run demo` (scripts/demo.mjs): the backend says so in GET /api/public/mode. The demo account
@@ -23,9 +25,9 @@ export function useDemoMode(): boolean {
 export function DemoBanner() {
   if (!useDemoMode()) return null;
   return (
-    <div className="banner" role="note" data-state="demo" data-testid="demo-banner">
-      Chế độ demo: thiết bị giả lập
-      <small>ESP32, trợ lý AI và dữ liệu đều là bản mẫu; không điều khiển thiết bị thật.</small>
-    </div>
+    <Banner tone="info" icon={FlaskConical} role="note" state="demo" testId="demo-banner"
+      title="Chế độ demo: thiết bị giả lập"
+      detail="ESP32, trợ lý AI và dữ liệu đều là bản mẫu; không điều khiển thiết bị thật."
+      detailClassName="hidden sm:inline" />
   );
 }

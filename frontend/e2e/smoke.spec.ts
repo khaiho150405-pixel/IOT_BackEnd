@@ -14,7 +14,7 @@ test.describe('khách', () => {
     await shot('guest');
   });
 
-  test('bố cục đúng kích thước: không cuộn ngang, đích chạm ≥ 44 px, điều hướng đúng loại', async ({ page, openGuest }, testInfo) => {
+  test('bố cục đúng kích thước: không cuộn ngang, đích chạm ≥ 44 px (điện thoại), điều hướng đúng loại', async ({ page, openGuest }, testInfo) => {
     await openGuest();
     await noHorizontalScroll(page);
     await bigEnoughTargets(page);
@@ -92,7 +92,7 @@ test.describe('kết nối', () => {
     await expect(page.getByTestId('conn-device')).toHaveAttribute('data-state', 'online');
     await sim.setDevice(false);
     await expect(page.getByTestId('conn-device')).toHaveAttribute('data-state', 'offline');
-    await expect(page.getByTestId('conn-device')).toHaveText(/Offline/);
+    await expect(page.getByTestId('conn-device')).toHaveText(/Ngoại tuyến/);
     await expect(page.getByTestId('conn-server')).toHaveAttribute('data-state', 'online');
     await sim.setDevice(true);
     await expect(page.getByTestId('conn-device')).toHaveAttribute('data-state', 'online');

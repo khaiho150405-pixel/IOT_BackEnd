@@ -52,7 +52,7 @@ const hasServerText = (error: ApiError) => !error.message.startsWith('HTTP ');
 
 export function describeError(error: ApiError): string {
   switch (error.code) {
-    case 'DEVICE_OFFLINE': return 'ESP32 đang offline.';
+    case 'DEVICE_OFFLINE': return 'ESP32 đang ngoại tuyến.';
     case 'DEVICE_BUSY': return 'ESP32 đang bận xử lý lượt khác. Thử lại sau giây lát.';
     case 'TURN_FAILED': return 'Trợ lý chưa xử lý được câu này. Thử lại sau.';
     case 'ACK_TIMEOUT': return 'ESP32 chưa xác nhận lệnh trong thời hạn.';

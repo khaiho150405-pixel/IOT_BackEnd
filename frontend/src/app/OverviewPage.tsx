@@ -69,7 +69,7 @@ export function OverviewPage() {
           <h2 id="conn-title">Kết nối</h2>
           <ul className="list">
             <li>Máy chủ: {connection.server === 'online' ? 'đang nhận dữ liệu trực tiếp' : connection.server === 'offline' ? 'không tới được' : 'đang kết nối lại'}</li>
-            <li>ESP32: {connection.device.state === 'online' ? 'đang kết nối' : connection.device.state === 'offline' ? 'đang offline' : 'chưa rõ'}</li>
+            <li>ESP32: {connection.device.state === 'online' ? 'đang kết nối' : connection.device.state === 'offline' ? 'ngoại tuyến' : 'chưa rõ'}</li>
             <li>{lastSample ? `Mẫu cuối lúc ${formatTime(lastSample)} (${formatAge(lastSample)})` : 'Chưa có mẫu'}</li>
           </ul>
         </section>

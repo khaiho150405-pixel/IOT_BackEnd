@@ -1,6 +1,7 @@
+import { Thermometer } from 'lucide-react';
 import type { NavItem } from '../../app/featureTypes';
 
-/** MT: under "Lịch sử" on phones (conversations, package HT, can take a lower order to lead the tab). */
+/** MT: in the "Hội thoại" tab on phones, after Hội thoại (package HT, order 25). */
 export const navItems: NavItem[] = [
-  { id: 'environment', label: 'Môi trường', path: '/moi-truong', icon: '◔', tab: 'history', order: 30 },
+  { id: 'environment', label: 'Môi trường', path: '/moi-truong', icon: Thermometer, tab: 'history', order: 30 },
 ];

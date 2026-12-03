@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { X } from 'lucide-react';
 import { Button } from './Button';
 
 export type ToastKind = 'ok' | 'warn' | 'err';
@@ -42,7 +43,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {items.map(item => (
           <div className="toast" key={item.id} data-kind={item.kind}>
             <span>{item.text}</span>
-            <Button variant="ghost" aria-label="Đóng thông báo" onClick={() => dismiss(item.id)}>×</Button>
+            <Button variant="ghost" size="icon" aria-label="Đóng thông báo" onClick={() => dismiss(item.id)}><X aria-hidden="true" /></Button>
           </div>
         ))}
       </div>

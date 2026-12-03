@@ -1,4 +1,5 @@
 import './pwa.css';
+import { buttonVariants } from '../components/ui/button-variants';
 import { watchForUpdate } from './update';
 
 const CHECK_EVERY_MS = 30 * 60_000;
@@ -27,7 +28,8 @@ export function showUpdateBar(apply: () => void) {
   text.textContent = 'Có bản mới của ứng dụng.';
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = 'btn btn-primary';
+  button.className = `btn btn-primary ${buttonVariants({ size: 'sm' })}`;
+  button.dataset.slot = 'button';
   button.textContent = 'Tải lại';
   button.addEventListener('click', () => { button.disabled = true; button.textContent = 'Đang tải lại…'; apply(); });
   bar.append(text, button);

@@ -156,7 +156,9 @@ test.describe('Web Push', () => {
     expect((await page.request.get(`/api/push/subscriptions/${id}`, { headers: { Authorization: `Bearer ${token}` } })).status()).toBe(200);
 
     await page.getByTestId('logout').click();
-    await expect(page.getByRole('banner').getByRole('link', { name: 'Đăng nhập', exact: true })).toBeVisible();
+    // Guest view: the locked page offers its single "Đăng nhập" button (the top bar hides its own there).
+    await expect(page.getByRole('heading', { name: 'Cần đăng nhập' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Đăng nhập', exact: true })).toHaveCount(1);
     await expect.poll(() => page.evaluate(() => (window as unknown as { pushUnsubscribed: number }).pushUnsubscribed)).toBe(1);
     // The page shows the guest view before its logout request reaches the server: wait for that request.
     await expect.poll(async () => (await page.request.get(`/api/push/subscriptions/${id}`, { headers: { Authorization: `Bearer ${token}` } })).status()).toBe(404);

@@ -1,4 +1,5 @@
 import type { FeatureRoute, NavItem } from './featureTypes';
+import { fallbackRoom } from './nav';
 import { navItems as room } from '../features/room/nav';
 import { navItems as control } from '../features/control/nav';
 import { navItems as conversations } from '../features/conversations/nav';
@@ -28,8 +29,6 @@ export const featureRoutes: FeatureRoute[] = [
   ...alertsRoutes, ...pushRoutes, ...rulesRoutes, ...systemRoutes,
 ];
 
-/** The app's own "Phòng" entry, used until the room feature supplies a screen for "/". */
-const fallbackRoom: NavItem = { id: 'room', label: 'Phòng', path: '/', icon: '⌂', tab: 'room', order: 0 };
 
 export function buildNav(items: NavItem[] = featureNav, routes: FeatureRoute[] = featureRoutes): NavItem[] {
   const hasRoot = routes.some(route => route.path === '/') || items.some(item => item.path === '/');

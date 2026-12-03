@@ -2,11 +2,13 @@ import { Link } from 'react-router-dom';
 import { useSession } from '../api/services';
 import { LinkButton } from '../ui';
 import type { NavItem } from './featureTypes';
+import { NavIcon } from './Layout';
+import { visibleNav } from './nav';
 
 /** Phone tab "Thêm": everything that does not have its own tab, plus the account. */
 export function MorePage({ nav }: { nav: NavItem[] }) {
   const { user, signedIn } = useSession();
-  const items = nav.filter(item => item.tab === 'more');
+  const items = visibleNav(nav, user).filter(item => item.tab === 'more');
   return (
     <div className="stack">
       <h2>Thêm</h2>
@@ -27,7 +29,7 @@ export function MorePage({ nav }: { nav: NavItem[] }) {
           <ul className="list">
             {items.map(item => (
               <li key={item.path}>
-                <Link to={item.path}><span className="nav-icon" aria-hidden="true">{item.icon}</span>{item.label}</Link>
+                <Link to={item.path}><NavIcon icon={item.icon} className="text-muted-foreground" />{item.label}</Link>
               </li>
             ))}
           </ul>

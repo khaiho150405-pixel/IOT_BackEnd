@@ -23,7 +23,7 @@ test('error bodies keep { statusCode, message } of the legacy pages and add a st
 
 test('gateway errors keep their legacy status codes and gain codes', () => {
   const code = (message: string) => { try { deviceError(new Error(message), 'bận'); } catch (error) { return errorBody(error).body; } };
-  assert.deepEqual(code('DEVICE_OFFLINE'), { statusCode: 404, message: 'ESP32 đang offline.', code: 'DEVICE_OFFLINE' });
+  assert.deepEqual(code('DEVICE_OFFLINE'), { statusCode: 404, message: 'ESP32 đang ngoại tuyến.', code: 'DEVICE_OFFLINE' });
   assert.deepEqual(code('DEVICE_BUSY'), { statusCode: 409, message: 'bận', code: 'DEVICE_BUSY' });
   assert.equal(code('TURN_FAILED')!.statusCode, 502);
   assert.equal(code('LED acknowledgement timed out')!.code, 'ACK_TIMEOUT');

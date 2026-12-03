@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { CalendarClock } from 'lucide-react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { ServicesProvider } from '../api/services';
@@ -47,7 +48,7 @@ describe('shell', () => {
     renderApp({ live: { server: 'online', devices: [board({ connected: false })] } });
     expect(screen.getByTestId('conn-server')).toHaveAttribute('data-state', 'online');
     expect(screen.getByTestId('conn-device')).toHaveAttribute('data-state', 'offline');
-    expect(screen.getByTestId('conn-device')).toHaveTextContent('Offline');
+    expect(screen.getByTestId('conn-device')).toHaveTextContent('ESP32: Ngoại tuyến');
   });
 
   it('shows the banner and unknown board state when the server cannot be reached', () => {
@@ -95,15 +96,15 @@ describe('navigation', () => {
   it('lists no feature that has no screen yet: only Phòng and Thêm tabs exist', () => {
     renderApp();
     const tabs = within(screen.getByRole('navigation', { name: 'Thanh tab' })).getAllByRole('link');
-    expect(tabs.map(link => link.textContent)).toEqual(['⌂Phòng', '⋯Thêm']);
+    expect(tabs.map(link => link.textContent)).toEqual(['Phòng', 'Thêm']);
   });
 
   it('adds a tab and a sidebar entry when a feature registers one, and guards login-only routes', () => {
-    const nav: NavItem[] = [{ id: 'schedules', label: 'Hẹn giờ', path: '/lich', icon: '◷', tab: 'schedule', order: 10 }];
+    const nav: NavItem[] = [{ id: 'schedules', label: 'Hẹn giờ', path: '/lich', icon: CalendarClock, tab: 'schedule', order: 10 }];
     const routes: FeatureRoute[] = [{ path: '/lich', element: <p>Màn lịch</p>, requiresLogin: true }];
     renderApp({ nav: buildNav(nav, routes), routes, path: '/lich' });
     const tabs = within(screen.getByRole('navigation', { name: 'Thanh tab' })).getAllByRole('link');
-    expect(tabs.map(link => link.textContent)).toEqual(['⌂Phòng', '◷Lịch', '⋯Thêm']);
+    expect(tabs.map(link => link.textContent)).toEqual(['Phòng', 'Hẹn giờ', 'Thêm']);
     expect(within(screen.getByRole('navigation', { name: 'Điều hướng chính' })).getByRole('link', { name: /Hẹn giờ/ })).toBeInTheDocument();
     expect(screen.queryByText('Màn lịch')).not.toBeInTheDocument();
     expect(screen.getByText('Cần đăng nhập')).toBeInTheDocument();

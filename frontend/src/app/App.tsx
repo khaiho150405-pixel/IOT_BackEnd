@@ -1,5 +1,6 @@
 import { Route, Routes, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
+import { LogIn } from 'lucide-react';
 import { useSession } from '../api/services';
 import { LinkButton, ScreenState } from '../ui';
 import { Layout } from './Layout';
@@ -16,7 +17,7 @@ function RequireLogin({ children }: { children: ReactNode }) {
   return (
     <ScreenState kind="forbidden">
       <LinkButton to={`/dang-nhap?next=${encodeURIComponent(pathname)}`} variant="primary">
-        Đăng nhập
+        <LogIn aria-hidden="true" />Đăng nhập
       </LinkButton>
     </ScreenState>
   );
@@ -40,7 +41,7 @@ export function App({ routes = featureRoutes, nav }: Props) {
   const menu = nav ?? buildNav(undefined, routes);
   return (
     <Routes>
-      <Route element={<Layout nav={menu} />}>
+      <Route element={<Layout nav={menu} routes={routes} />}>
         {!hasFeatureRoot(routes) && <Route index element={<OverviewPage />} />}
         {routes.map(route => (
           <Route key={route.path} path={route.path}

@@ -71,7 +71,7 @@ function harness(db: DatabaseService, clock = new WebClock(), board: Harness['bo
     async setLed(deviceId: string, enabled: boolean, context: { requestId?: string }) {
       leds.push({ deviceId, enabled, requestId: context.requestId });
       await board.hold;
-      if (!board.connected) throw new WebError('DEVICE_OFFLINE', 'ESP32 đang offline.');
+      if (!board.connected) throw new WebError('DEVICE_OFFLINE', 'ESP32 đang ngoại tuyến.');
       if (board.fail) throw new WebError(board.fail as never, board.fail);
       board.ledEnabled = enabled;
       return { id: deviceId, ledEnabled: enabled };

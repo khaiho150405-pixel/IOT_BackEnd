@@ -109,7 +109,7 @@ export function createHttp(deps: HttpDeps): Http {
       return { state, key, ...extra };
     };
     onState?.('sending');
-    if (!canSend()) return finish('not-sent', { error: new ApiError('NETWORK', 'Offline') });
+    if (!canSend()) return finish('not-sent', { error: new ApiError('NETWORK', 'Trình duyệt đang ngoại tuyến') });
     try {
       const response = await fetchRaw(spec.path, { method: spec.method ?? 'POST', body: spec.body, key });
       return finish('confirmed', { data: await parse<T>(response) });
