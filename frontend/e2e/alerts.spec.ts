@@ -60,7 +60,9 @@ test.describe('cảnh báo', () => {
     await sim.sensor(36, 60);
     const active = page.locator('[data-testid^="alert-active-"][data-kind="temperature_high"]');
     await expect(active).toHaveCount(1, { timeout: 20_000 });
-    await expect(active).toContainText('Nhiệt độ cao');
+    await expect(active.locator('[data-slot="badge"]')).toHaveText('Nhiệt độ cao');
+    await expect(active).toContainText(/36,0 °C \(ngưỡng 33,0 °C\)/);
+    await expect(active.locator('time')).toHaveAttribute('datetime', /T/);
     await expect(page.getByText('Có cảnh báo mới.')).toBeVisible();
     // Still too hot for several more reports: still exactly one alert.
     await page.waitForTimeout(6_000);
@@ -68,6 +70,8 @@ test.describe('cảnh báo', () => {
     expect(await fresh(page, 'temperature_high', before)).toBe(1);
     await noHorizontalScroll(page);
     await bigEnoughTargets(page);
+    await expect(page.locator('#main [style]')).toHaveCount(0);
+    await expect(page.locator('#main')).not.toContainText(/\b(?:Online|Offline)\b/i);
     await expectNoSeriousA11y('cảnh báo');
     await shot('canh-bao');
 
@@ -80,6 +84,7 @@ test.describe('cảnh báo', () => {
     await expect(page.getByTestId('alerts-none')).toBeVisible();
     const [firstId] = (await ids(page, 'temperature_high')).filter(id => !before.includes(id));
     await expect(page.getByTestId(firstId!)).toHaveAttribute('data-state', 'closed');
+    await expect(page.getByTestId(firstId!).locator('[data-state="confirmed"]')).toHaveText('Đã phục hồi');
     await expect(page.getByTestId(firstId!)).toContainText('Đã phục hồi: trở lại trong ngưỡng, 30,0 °C');
 
     await sim.sensor(36.5, 60);

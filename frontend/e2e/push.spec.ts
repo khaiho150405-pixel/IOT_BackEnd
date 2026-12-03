@@ -65,6 +65,39 @@ test.describe('Web Push', () => {
     await expect(page.getByText('Cần đăng nhập')).toBeVisible();
   });
 
+  test('phân biệt bị chặn và không hỗ trợ, có thể mở và thu hướng dẫn iPhone/iPad', async ({ page, openGuest, signIn }) => {
+    await page.addInitScript(() => {
+      if (location.search.includes('unsupported')) {
+        Reflect.deleteProperty(window, 'PushManager');
+      } else {
+        Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'denied' });
+      }
+    });
+    await openGuest();
+    await signIn();
+    await page.goto('/app/thong-bao');
+    await expect(page.getByTestId('push-state')).toHaveText('Bị chặn');
+    await expect(page.getByTestId('push-denied')).toHaveRole('alert');
+    await expect(page.getByTestId('push-enable')).toBeDisabled();
+
+    const guide = page.locator('details').filter({ hasText: 'Hướng dẫn trên iPhone/iPad' });
+    const summary = guide.locator('summary');
+    const steps = guide.locator('ol');
+    const min = await page.evaluate(() => matchMedia('(max-width: 56.249rem), (pointer: coarse)').matches ? 44 : 32);
+    expect((await summary.boundingBox())?.height).toBeGreaterThanOrEqual(min);
+    await expect(steps).toBeHidden();
+    await summary.click();
+    await expect(steps).toBeVisible();
+    await noHorizontalScroll(page);
+    await summary.click();
+    await expect(steps).toBeHidden();
+
+    await page.goto('/app/thong-bao?browser=unsupported');
+    await expect(page.getByTestId('push-state')).toHaveText('Không hỗ trợ');
+    await expect(page.getByTestId('push-unsupported')).toBeVisible();
+    await expect(page.getByTestId('push-enable')).toHaveCount(0);
+  });
+
   test('bật thông báo; một cảnh báo tạo đúng một yêu cầu push mã hóa aes128gcm có VAPID, màn hình khóa chỉ "Có cảnh báo phòng"', async ({ page, context, sim, openGuest, signIn, shot, expectNoSeriousA11y }) => {
     test.setTimeout(90_000);
     const phone = stub.subscriber(`alert-${Date.now()}`);
@@ -75,9 +108,12 @@ test.describe('Web Push', () => {
       await openGuest();
       await signIn();
       await enablePush(page);
+      await expect(page.getByTestId('push-state')).toHaveText('Đã bật');
       await expect(page.getByTestId('push-since')).toContainText('chưa gửi thông báo nào');
       await noHorizontalScroll(page);
       await bigEnoughTargets(page);
+      await expect(page.locator('#main [style]')).toHaveCount(0);
+      await expect(page.locator('#main')).not.toContainText(/\b(?:Online|Offline)\b/i);
       await expectNoSeriousA11y('thông báo');
       await shot('thong-bao');
 

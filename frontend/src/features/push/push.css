@@ -1,7 +1,0 @@
-/* PS: màn Thông báo. Màu từ tokens.css; trạng thái luôn có biểu tượng và chữ. */
-.push h3 { margin: 0; }
-.push p { margin: 0; overflow-wrap: anywhere; }
-.push-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
-.push-note { background: var(--surface-2); border-radius: var(--radius-sm); padding: 12px; display: grid; gap: 6px; }
-.push-note ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
-.push-error { color: var(--err); font-weight: 600; }

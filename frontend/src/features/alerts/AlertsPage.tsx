@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ArrowDown, Droplets, Thermometer, Workflow, WifiOff } from 'lucide-react';
 import { ApiError } from '../../api/errors';
 import { useDevices, useHttp, useServices } from '../../api/services';
-import { Button, ScreenState, StatusBadge, formatDateTime, useToast } from '../../ui';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '../../components/ui/card';
+import { Label } from '../../components/ui/label';
+import { NativeSelect } from '../../components/ui/native-select';
+import { ScreenState, StatusBadge, formatDateTime, useToast } from '../../ui';
 import type { AlertItem, AlertsPage as Page } from './format';
 import { KIND_LABELS, closeText, durationText, limitsText, valueText } from './format';
-import './alerts.css';
 
 type Load =
   | { kind: 'loading' }
@@ -23,46 +28,66 @@ function useMinute() {
   return now;
 }
 
+const TYPE_ICONS = {
+  temperature_high: Thermometer,
+  temperature_low: Thermometer,
+  humidity_high: Droplets,
+  humidity_low: Droplets,
+  offline: WifiOff,
+  rule: Workflow,
+};
+
+function AlertKindBadge({ kind }: { kind: AlertItem['kind'] }) {
+  const Icon = TYPE_ICONS[kind];
+  return (
+    <Badge variant={kind === 'rule' ? 'secondary' : kind === 'offline' ? 'destructive' : 'warning'}>
+      <Icon aria-hidden="true" strokeWidth={1.75} />
+      {KIND_LABELS[kind]}
+    </Badge>
+  );
+}
+
 function ActiveAlert({ alert, now }: { alert: AlertItem; now: number }) {
   return (
-    <li className="card stack alert-card" data-testid={`alert-active-${alert.id}`} data-kind={alert.kind}>
-      <div className="row alert-head">
-        <StatusBadge kind={alert.kind === 'offline' ? 'offline' : 'unconfirmed'} label="Đang xảy ra" />
-        <strong>{KIND_LABELS[alert.kind]}</strong>
-      </div>
-      {alert.value !== null && <p>{valueText(alert)}</p>}
-      <p className="muted">{`Từ ${formatDateTime(alert.openedAt)}, đã kéo dài ${durationText(alert.openedAt, now)}.`}</p>
+    <li data-testid={`alert-active-${alert.id}`} data-kind={alert.kind} className="min-w-0">
+      <Card className="h-full gap-3">
+        <CardHeader>
+          <div className="flex flex-wrap items-center gap-2">
+            <AlertKindBadge kind={alert.kind} />
+            <StatusBadge kind={alert.kind === 'offline' ? 'offline' : 'unconfirmed'} label="Đang xảy ra" />
+          </div>
+        </CardHeader>
+        <CardContent className="grid gap-1 tabular-nums">
+          {alert.value !== null && <p>Giá trị lúc báo <strong>{valueText(alert)}</strong></p>}
+          <p className="text-sm text-muted-foreground">
+            Từ <time dateTime={alert.openedAt}>{formatDateTime(alert.openedAt)}</time>, đã kéo dài {durationText(alert.openedAt, now)}.
+          </p>
+        </CardContent>
+      </Card>
     </li>
   );
 }
 
 function HistoryItem({ alert }: { alert: AlertItem }) {
   const open = alert.state === 'open';
-  if (alert.kind === 'rule') {
-    // A one-off notice from a rule (package LU): nothing to recover from.
-    return (
-      <li className="alert-row" data-testid={`alert-item-${alert.id}`} data-state={alert.state} data-kind={alert.kind}>
-        <div className="row alert-head">
-          <time dateTime={alert.openedAt}>{formatDateTime(alert.openedAt)}</time>
-          <strong>{KIND_LABELS.rule}</strong>
-        </div>
-        <p>{alert.message}</p>
-        <p className="muted">{alert.delivery === 'in_app' ? 'Đã ghi vào hộp cảnh báo trong app.' : 'Chưa gửi thông báo.'}</p>
-      </li>
-    );
-  }
+  const ruleNotice = alert.kind === 'rule';
   return (
-    <li className="alert-row" data-testid={`alert-item-${alert.id}`} data-state={alert.state} data-kind={alert.kind}>
-      <div className="row alert-head">
-        <time dateTime={alert.openedAt}>{formatDateTime(alert.openedAt)}</time>
-        <strong>{KIND_LABELS[alert.kind]}</strong>
-        <StatusBadge kind={open ? 'unconfirmed' : 'confirmed'} label={open ? 'Đang xảy ra' : 'Đã phục hồi'} />
+    <li className="grid gap-2 py-3 first:pt-0 last:pb-0" data-testid={`alert-item-${alert.id}`} data-state={alert.state} data-kind={alert.kind}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <AlertKindBadge kind={alert.kind} />
+          {!ruleNotice && <StatusBadge kind={open ? 'unconfirmed' : 'confirmed'} label={open ? 'Đang xảy ra' : 'Đã phục hồi'} />}
+        </div>
+        <time className="text-sm text-muted-foreground tabular-nums" dateTime={alert.openedAt}>{formatDateTime(alert.openedAt)}</time>
       </div>
-      {alert.value !== null && <p>{valueText(alert)}</p>}
-      {!open && alert.closedAt && (
-        <p className="muted">{`${closeText(alert)} lúc ${formatDateTime(alert.closedAt)}.`}</p>
-      )}
-      <p className="muted">{alert.delivery === 'in_app' ? 'Đã ghi vào hộp cảnh báo trong app.' : 'Chưa gửi thông báo.'}</p>
+      <div className="grid gap-1 text-sm tabular-nums">
+        {ruleNotice && <p>{alert.message}</p>}
+        {!ruleNotice && alert.value !== null && <p>Giá trị lúc báo <strong>{valueText(alert)}</strong></p>}
+        {!ruleNotice && !open && alert.closedAt && (
+          <p>{closeText(alert)} lúc <time dateTime={alert.closedAt}>{formatDateTime(alert.closedAt)}</time>.</p>
+        )}
+        <p className="text-muted-foreground">{alert.delivery === 'in_app' ? 'Đã ghi vào hộp cảnh báo trong ứng dụng.' : 'Chưa gửi thông báo.'}</p>
+      </div>
     </li>
   );
 }
@@ -133,44 +158,59 @@ export function AlertsPage() {
     const { page, items } = load;
     body = (
       <>
-        <section className="stack" aria-labelledby="alerts-now">
+        <section className="grid gap-3" aria-labelledby="alerts-now">
           <h3 id="alerts-now">Đang xảy ra</h3>
           {page.active.length ? (
-            <ul className="stack alert-list" data-testid="alerts-active">
+            <ul className="grid gap-4 sm:grid-cols-2" role="list" data-testid="alerts-active">
               {page.active.map(alert => <ActiveAlert key={alert.id} alert={alert} now={now} />)}
             </ul>
           ) : (
-            <p className="card" data-testid="alerts-none"><StatusBadge kind="confirmed" label="Không có cảnh báo nào đang xảy ra" /></p>
+            <Card data-testid="alerts-none">
+              <CardContent>
+                <StatusBadge kind="confirmed" className="max-w-full whitespace-normal" label="Không có cảnh báo nào đang xảy ra" />
+              </CardContent>
+            </Card>
           )}
         </section>
-        <section className="card stack" aria-labelledby="alerts-history">
-          <h3 id="alerts-history">Lịch sử</h3>
-          {items.length ? (
-            <ol className="alert-list alert-history" data-testid="alerts-history">
-              {items.map(alert => <HistoryItem key={alert.id} alert={alert} />)}
-            </ol>
-          ) : <p className="muted">Chưa có cảnh báo nào.</p>}
-          {page.nextCursor && (
-            <Button data-testid="alerts-more" onClick={() => { void more(); }} disabled={loadingMore}>
-              {loadingMore ? 'Đang tải…' : 'Xem cảnh báo cũ hơn'}
-            </Button>
-          )}
+        <section aria-labelledby="alerts-history">
+          <Card>
+            <CardHeader>
+              <CardTitle><h3 id="alerts-history">Lịch sử</h3></CardTitle>
+            </CardHeader>
+            <CardContent>
+              {items.length ? (
+                <ol className="list-none divide-y divide-border" role="list" data-testid="alerts-history">
+                  {items.map(alert => <HistoryItem key={alert.id} alert={alert} />)}
+                </ol>
+              ) : <p className="text-sm text-muted-foreground">Chưa có cảnh báo nào.</p>}
+            </CardContent>
+            {page.nextCursor && (
+              <CardFooter>
+                <Button type="button" variant="outline" data-testid="alerts-more" onClick={() => { void more(); }} disabled={loadingMore}>
+                  <ArrowDown aria-hidden="true" strokeWidth={1.75} />
+                  {loadingMore ? 'Đang tải…' : 'Xem cảnh báo cũ hơn'}
+                </Button>
+              </CardFooter>
+            )}
+          </Card>
         </section>
-        <p className="muted" data-testid="alerts-limits">{limitsText(page.settings)}</p>
+        <p className="text-sm text-muted-foreground tabular-nums" data-testid="alerts-limits">{limitsText(page.settings)}</p>
       </>
     );
   }
 
   return (
-    <div className="stack">
-      <h2>Cảnh báo</h2>
+    <div className="grid min-w-0 gap-4">
+      <h2 className="text-xl font-semibold tracking-tight md:text-2xl">Cảnh báo</h2>
       {devices && devices.length > 1 && (
-        <div className="card field">
-          <label htmlFor="alerts-device">Thiết bị</label>
-          <select id="alerts-device" className="input" value={selected ?? ''} onChange={event => setDeviceId(event.target.value)}>
-            {devices.map(device => <option key={device.id} value={device.id}>{device.name}</option>)}
-          </select>
-        </div>
+        <Card>
+          <CardContent className="grid min-w-0 gap-2 sm:max-w-sm">
+            <Label htmlFor="alerts-device">Thiết bị</Label>
+            <NativeSelect id="alerts-device" value={selected ?? ''} onChange={event => setDeviceId(event.target.value)}>
+              {devices.map(device => <option key={device.id} value={device.id}>{device.name}</option>)}
+            </NativeSelect>
+          </CardContent>
+        </Card>
       )}
       {body}
     </div>
