@@ -23,6 +23,12 @@ async function led(request: APIRequestContext, token: string, deviceId: string, 
 
 const rows = (page: Page) => page.getByTestId('log-row');
 
+/** Phone: source, days and file are behind "Lọc thêm". */
+async function moreFilters(page: Page) {
+  const toggle = page.getByTestId('log-more-filters');
+  if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+}
+
 async function openTab(page: Page, label: string) {
   await page.getByRole('tab', { name: label }).click();
   await expect(page.getByRole('tab', { name: label })).toHaveAttribute('aria-selected', 'true');
@@ -88,6 +94,7 @@ test.describe('nhật ký', () => {
     // Level and source filters.
     await page.getByTestId('log-level-info').click();
     await allRows(page, 'data-level', 'info');
+    await moreFilters(page);
     await page.getByTestId('log-source-filter').selectOption('web');
     await allRows(page, 'data-source', 'web');
     await page.getByRole('button', { name: 'Xóa lọc' }).click();
@@ -131,6 +138,7 @@ test.describe('nhật ký', () => {
     // Hệ thống: console lines of the backend (the board's socket among them).
     await openTab(page, 'Hệ thống');
     await expect(rows(page).first()).toBeVisible();
+    await moreFilters(page);
     await page.getByTestId('log-source-filter').selectOption('esp32');
     await allRows(page, 'data-source', 'esp32');
     await noHorizontalScroll(page);

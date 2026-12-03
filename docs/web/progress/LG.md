@@ -32,6 +32,24 @@ Nhánh `web/lg` (từ `web/ui-a` 1f9e0c6), thư mục `wt-aiot/web-lg`. Hợp đ
 
 - Chạy thử demo thật (dưới khóa `.e2e.lock`, cổng ngẫu nhiên, thư mục `.demo` riêng trong scratchpad, tắt sau khi xong): khách 401; Thao tác 22 mục (info/warn/error; web, app, voice, schedule, rule, alert); Thiết bị 11 mục (connection, boot, ack; có `error` brownout); Hệ thống 20 dòng (esp32, backend, bridge, tts, voice, ollama); 2 tệp mẫu đọc được, `..%2F..%2F.env` 404; CSV 200; bật đèn rồi gọi `newer=` nhận đúng "Bật đèn ok"; không có token hay mật khẩu demo trong mọi phản hồi.
 
-## Bước 2: frontend (chờ Dev báo)
+## Bước 2: frontend
 
-- [ ] Màn Nhật ký (shadcn) trên sidebar và menu Thêm ở mobile, ba tab, lọc, tìm, tải thêm, Theo dõi trực tiếp, xuất CSV; e2e 390.
+Rebase lên `feature/web-app` 0391d17 (UI-A, B2, B3, B4): không xung đột.
+
+- [x] `frontend/src/features/logs/`: `LogsPage` (route `/nhat-ky`, `requiresLogin`; tài khoản không phải chủ thấy "Chỉ chủ xem được Nhật ký" và không gọi API), `format.ts`, `nav.ts` (`ownerOnly`, tab "Thêm", order 90), `routes.tsx`; đăng ký trong `src/app/registry.ts` (chỉ thêm mục/tuyến).
+- [x] Ba tab theo `?tab=thao-tac|thiet-bi|he-thong`; lọc mức (nút bật/tắt, có icon), nguồn, từ ngày/đến ngày (trên điện thoại nằm sau "Lọc thêm" để dòng đầu hiện ngay màn đầu), tìm chữ, "Tải thêm" theo cursor, "Theo dõi trực tiếp" (công tắc, chấm nhấp nháy, dòng mới lên đầu có nhãn "Mới", tắt khi rời màn), "Xuất CSV" đúng bộ lọc. Tab Hệ thống đọc thêm tệp log (`/api/logs/files/:name`). Dòng: thời điểm, Badge mức kèm icon, nguồn, nội dung xuống dòng gọn, chi tiết/nội dung dài thu gọn trong `<details>`; dòng hội thoại có nhãn "Hội thoại, chỉ chủ xem". Bốn trạng thái: đang tải, chưa có dữ liệu/không khớp, mất kết nối, thiếu quyền.
+- [x] `src/components/ui/tabs.tsx`: Tabs theo API shadcn, không cần Radix (chưa có gói `@radix-ui/react-tabs`; không thêm dependency).
+- [x] Unit `src/features/logs/logs.test.tsx` (7): query, gộp trang, lọc/tìm/tải thêm/đổi tab, theo dõi trực tiếp (chỉ tab đang mở, tắt thì gỡ lắng nghe), tệp log và dòng riêng tư, chỉ chủ, các trạng thái.
+- [x] E2E `frontend/e2e/logs.spec.ts` (project 390): khách không thấy mục, `/nhat-ky` cần đăng nhập, 5 API trả 401; chủ vào qua "Thêm", ba tab có dòng (bật/tắt đèn, ngắt/nối và khởi động lại ESP32 giả với lý do brownout), lọc mức và nguồn, tìm "tắt đèn", CSV tải về đúng tên và tiêu đề, theo dõi trực tiếp nhận dòng mới không tải lại trang, không cuộn ngang, đích chạm đủ lớn, axe, không có access token/mật khẩu/cookie trong DOM.
+- [x] Demo thật (`startDemo`, thư mục `.demo` riêng, cổng ngẫu nhiên, tắt sau khi chụp): Thao tác 22 dòng, Thiết bị 11, Hệ thống 20; không cuộn ngang ở 390 và 1280. Ảnh: `F:/HK1_Nam04/IOT/demo-screenshots/v2/nhat-ky-{thao-tac,thiet-bi,he-thong}-{390,1280}-sau.png` (màn mới nên không có ảnh "trước").
+
+### Kết quả kiểm (2026-12-03, tuần tự)
+
+- frontend: typecheck xanh, lint xanh, unit 167/167 (21 tệp), build xanh.
+- backend sau rebase: typecheck xanh, lint xanh, unit 231/231.
+- e2e 390 `--workers=1` dưới khóa `.e2e.lock`: `logs.spec.ts` 2/2.
+
+### Lệch yêu cầu
+
+- Mục Nhật ký chỉ hiện với role `owner` (theo `ownerOnly` của UI-A) và màn chặn tài khoản khác; còn API vẫn theo `audit:view` nên mọi tài khoản đăng nhập đọc được (hệ thống chỉ có một loại tài khoản). Muốn API cũng chỉ cho tài khoản đầu tiên thì cần quyết định của Dev.
+- Tabs tự viết theo API shadcn thay vì bản Radix (chưa có gói, không được thêm dependency).

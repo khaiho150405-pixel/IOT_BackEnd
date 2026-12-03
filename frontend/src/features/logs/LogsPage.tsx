@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { CircleAlert, CircleX, Download, Info, Lock, Radio, Search, TriangleAlert } from 'lucide-react';
+import { CircleAlert, CircleX, Download, Info, Lock, Radio, Search, SlidersHorizontal, TriangleAlert } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api/errors';
@@ -13,6 +13,7 @@ import { Label } from '../../components/ui/label';
 import { NativeSelect } from '../../components/ui/native-select';
 import { Switch } from '../../components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
+import { cn } from '../../lib/utils';
 import { ScreenState, formatDateTime, useToast } from '../../ui';
 import type { Filters, LogFilePage, LogItem, LogLevel, LogsMeta, LogsPage as Page, LogTab } from './format';
 import {
@@ -91,6 +92,8 @@ function LogsScreen() {
   const [follow, setFollow] = useState(false);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const [exporting, setExporting] = useState(false);
+  /** Phone: source, days and the file sit behind "Lọc thêm" so the first lines show on the first screen. */
+  const [moreFilters, setMoreFilters] = useState(false);
   const followCursor = useRef<string | null>(null);
   const pulling = useRef(false);
   const generation = useRef(0);
@@ -218,6 +221,7 @@ function LogsScreen() {
   const sources = meta?.tabs?.[tab] ?? DEFAULT_SOURCES[tab];
   const files = meta?.files ?? [];
   const info = TABS.find(t => t.tab === tab)!;
+  const advanced = [filters.source, filters.from, filters.to, reading].filter(Boolean).length;
 
   let body;
   if (load.kind === 'loading') body = <ScreenState kind="loading" />;
@@ -252,7 +256,7 @@ function LogsScreen() {
           {TABS.map(t => <TabsTrigger key={t.tab} value={t.tab} data-testid={`log-tab-${t.slug}`}>{t.label}</TabsTrigger>)}
         </TabsList>
         <TabsContent value={tab} className="grid min-w-0 gap-4">
-          <p className="text-sm text-muted-foreground">{info.hint}</p>
+          <p className="text-sm text-muted-foreground">{`${info.hint} Mới nhất trước; token, cookie, khóa và mật khẩu đã được ẩn.`}</p>
           <Card className="py-4">
             <CardContent className="grid min-w-0 gap-3 px-4 md:px-5">
               <form className="grid min-w-0 gap-3" onSubmit={submit} aria-label="Tìm và lọc nhật ký">
@@ -276,9 +280,13 @@ function LogsScreen() {
                         </Button>
                       );
                     })}
+                    <Button type="button" size="sm" variant="ghost" className="md:hidden" aria-expanded={moreFilters} aria-controls="log-more-filters"
+                      data-testid="log-more-filters" onClick={() => setMoreFilters(open => !open)}>
+                      <SlidersHorizontal aria-hidden="true" />{advanced ? `Lọc thêm (${advanced})` : 'Lọc thêm'}
+                    </Button>
                   </div>
                 </div>
-                <div className="grid min-w-0 grid-cols-2 gap-3 md:grid-cols-4">
+                <div id="log-more-filters" className={cn('min-w-0 grid-cols-2 gap-3 md:grid md:grid-cols-4', moreFilters ? 'grid' : 'hidden')}>
                   {tab === 'system' && (
                     <div className="col-span-2 grid min-w-0 gap-1.5 md:col-span-1">
                       <Label htmlFor="log-file">Đọc từ</Label>
@@ -311,9 +319,9 @@ function LogsScreen() {
                   )}
                 </div>
               </form>
-              <div className="grid min-w-0 gap-2 border-t pt-3 md:flex md:items-center md:justify-between">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 border-t pt-3 md:justify-between">
                 {!reading ? (
-                  <Switch checked={follow} onCheckedChange={setFollow} data-testid="log-follow" className="md:w-auto md:min-w-64">
+                  <Switch checked={follow} onCheckedChange={setFollow} data-testid="log-follow" className="min-w-0 flex-1 basis-56 md:w-auto md:min-w-64 md:flex-none">
                     <span className="flex items-center gap-2">
                       {follow && <span aria-hidden="true" className="size-2 shrink-0 animate-pulse rounded-full bg-success motion-reduce:animate-none" />}
                       Theo dõi trực tiếp
@@ -321,7 +329,7 @@ function LogsScreen() {
                   </Switch>
                 ) : <p className="text-sm text-muted-foreground">Tệp log không theo dõi trực tiếp được; dòng cuối của tệp ở trên cùng.</p>}
                 {!reading && (
-                  <Button variant="outline" data-testid="log-csv" onClick={() => { void exportCsv(); }} disabled={exporting}>
+                  <Button variant="outline" className="shrink-0" data-testid="log-csv" onClick={() => { void exportCsv(); }} disabled={exporting}>
                     <Download aria-hidden="true" />{exporting ? 'Đang xuất…' : 'Xuất CSV'}
                   </Button>
                 )}
@@ -333,7 +341,6 @@ function LogsScreen() {
               )}
             </CardContent>
           </Card>
-          <p className="text-sm text-muted-foreground">Mới nhất trước. Token, cookie, khóa và mật khẩu đã được ẩn.</p>
           {body}
         </TabsContent>
       </Tabs>
