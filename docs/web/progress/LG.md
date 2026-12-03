@@ -30,6 +30,8 @@ Nhánh `web/lg` (từ `web/ui-a` 1f9e0c6), thư mục `wt-aiot/web-lg`. Hợp đ
 - lint backend: xanh. typecheck backend: xanh.
 - unit backend: 231 test; 229–231 qua tùy tải máy. Hai test khởi động tiến trình thật có hạn giờ (`gateway.test.ts` "actual NestJS bootstrap" hạn 15 s, `network.test.ts` HTTPS) đỏ khi một worker khác đang chạy e2e cùng lúc; chạy riêng đều qua (13,0 s và 11,6 s). Lần chạy cả bộ lúc máy rảnh hơn: 230/231, test bootstrap 15,2 s (vượt 15 s), kể cả khi tạm gỡ `LogsModule`. Test real-app ban đầu của `logs.test.ts` (khởi động cả AppModule) làm test đó chậm thêm nên đã thay bằng Nest tối thiểu + LiveHub thật.
 
+- Chạy thử demo thật (dưới khóa `.e2e.lock`, cổng ngẫu nhiên, thư mục `.demo` riêng trong scratchpad, tắt sau khi xong): khách 401; Thao tác 22 mục (info/warn/error; web, app, voice, schedule, rule, alert); Thiết bị 11 mục (connection, boot, ack; có `error` brownout); Hệ thống 20 dòng (esp32, backend, bridge, tts, voice, ollama); 2 tệp mẫu đọc được, `..%2F..%2F.env` 404; CSV 200; bật đèn rồi gọi `newer=` nhận đúng "Bật đèn ok"; không có token hay mật khẩu demo trong mọi phản hồi.
+
 ## Bước 2: frontend (chờ Dev báo)
 
 - [ ] Màn Nhật ký (shadcn) trên sidebar và menu Thêm ở mobile, ba tab, lọc, tìm, tải thêm, Theo dõi trực tiếp, xuất CSV; e2e 390.
