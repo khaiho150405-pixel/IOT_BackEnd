@@ -117,11 +117,11 @@ export const MATRIX: MatrixRow[] = [
   { route: 'POST /api/rooms', access: 'device:manage', body: { name: '' }, expect: gated(400) },
   { route: 'DELETE /api/rooms/:id', access: 'device:manage', expect: gated(200) },
   { route: 'GET /api/audit', access: 'audit:view', expect: gated(200) },
-  // Nhật ký (LG): owner only; visitors (khách) and revoked tokens 401. Unknown file = 404 after the gate.
-  { route: 'GET /api/logs', access: 'audit:view', path: '/api/logs?tab=actions&limit=5', expect: gated(200) },
-  { route: 'GET /api/logs.csv', access: 'audit:view', path: '/api/logs.csv?tab=system', expect: gated(200) },
-  { route: 'GET /api/logs/meta', access: 'audit:view', expect: gated(200) },
-  { route: 'GET /api/logs/files/:name', access: 'audit:view', path: '/api/logs/files/khong-co.log', expect: gated(404) },
+  // Nhật ký (LG): role owner only. Visitors (khách) and revoked tokens 401, other accounts (admin) 403. Unknown file = 404 for the owner.
+  { route: 'GET /api/logs', access: 'audit:view', path: '/api/logs?tab=actions&limit=5', expect: { anon: 401, account: 403, owner: 200 } },
+  { route: 'GET /api/logs.csv', access: 'audit:view', path: '/api/logs.csv?tab=system', expect: { anon: 401, account: 403, owner: 200 } },
+  { route: 'GET /api/logs/meta', access: 'audit:view', expect: { anon: 401, account: 403, owner: 200 } },
+  { route: 'GET /api/logs/files/:name', access: 'audit:view', path: '/api/logs/files/khong-co.log', expect: { anon: 401, account: 403, owner: 404 } },
 ];
 
 /** WebSocket channels × persona (asserted in matrix.test.ts). */
@@ -129,8 +129,8 @@ export const WS_MATRIX = {
   '/api/live': {
     anon: 'no hello: closed 4401 after 5 s; {type:"guest"}: public view (allowed keys only), never owner events',
     revoked: 'auth_failed then closed 4401',
-    account: 'ready + full view + owner events; logout of that sign-in closes 4401',
-    owner: 'same as account',
+    account: 'ready + full view + owner events except log.line (Nhật ký: role owner only); logout of that sign-in closes 4401',
+    owner: 'same as account, plus log.line notices',
     foreignOrigin: 'upgrade refused with 403',
   },
   '/aiot': { withoutDeviceToken: '401 at the upgrade', withDeviceToken: 'hello accepted (no Origin check: ESP32)' },

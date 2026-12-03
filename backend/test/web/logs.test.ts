@@ -25,6 +25,7 @@ import type { DevicesService } from '../../src/aiot/devices.service';
 import { LiveHub } from '../../src/network/live';
 import { WebExceptionFilter } from '../../src/web/errors';
 import { LogsController } from '../../src/web/logs/logs.controller';
+import { LiveEventsController } from '../../src/web/live/live-events.controller';
 import { boot as bootApp, call } from './helpers';
 
 const env = { ...process.env };
@@ -371,11 +372,11 @@ test('demo: sample rows for actions and device tabs (once), sample lines in the 
 
 // ------------------------------------------------------------------ HTTP guard and /api/live (real AuthGuard and LiveHub, no voice/LLM)
 
-test('HTTP and live: visitors and bad tokens get 401, the owner 200; log.line reaches owner sockets only, without content', async t => {
+test('HTTP and live: visitors and bad tokens 401, other accounts 403, the owner 200; log.line reaches the owner only, without content', async t => {
   clean(t);
   process.env.AUTH_DB_FILE = ':memory:';
   @Module({
-    controllers: [LogsController],
+    controllers: [LogsController, LiveEventsController],
     providers: [AuthService, DatabaseService, LiveEvents, LogsService,
       { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_FILTER, useClass: WebExceptionFilter }],
   })
@@ -387,9 +388,15 @@ test('HTTP and live: visitors and bad tokens get 401, the owner 200; log.line re
   const auth = app.get(AuthService);
   await auth.setup({ username: 'chu-lg', password: 'owner-pass-123' });
   const owner = await auth.login('chu-lg', 'owner-pass-123');
+  // A member account the owner created (role admin): signed in, but Nhật ký is the owner's alone.
+  await auth.createUser((await auth.authenticate(owner.accessToken))!, { username: 'ban-lg', password: 'member-pass-123', displayName: 'Bạn' });
+  const member = await auth.login('ban-lg', 'member-pass-123');
+  assert.equal(member.user.role, 'admin');
   for (const path of ['/api/logs', '/api/logs?tab=system', '/api/logs.csv', '/api/logs/meta', '/api/logs/files/backend.log']) {
     assert.equal((await call(`${url}${path}`)).status, 401, path);
     assert.equal((await call(`${url}${path}`, { headers: { Authorization: 'Bearer eyJhbGciOiJIUzI1NiJ9.e30.garbage' } })).status, 401, path);
+    const denied = await call(`${url}${path}`, { headers: { Authorization: `Bearer ${member.accessToken}` } });
+    assert.deepEqual([denied.status, denied.body?.code], [403, 'FORBIDDEN'], path);
   }
   const bearer = { Authorization: `Bearer ${owner.accessToken}` };
   const csv = await call(`${url}/api/logs.csv?tab=actions`, { headers: bearer });
@@ -417,12 +424,20 @@ test('HTTP and live: visitors and bad tokens get 401, the owner 200; log.line re
     await until(() => messages.some(m => m.type === 'ready'));
     return messages;
   };
+  // A cursor before the notice, so GET /api/live/events can replay it.
+  const firstEvent = app.get(LiveEvents).publish({ type: 'settings.changed', deviceId: null }).eventId;
   const guest = await open({ type: 'guest' });
   const signedIn = await open({ type: 'auth', token: owner.accessToken });
+  const memberSocket = await open({ type: 'auth', token: member.accessToken });
   console.warn('[Test] một dòng log mới, token=tk-live-secret');
   await until(() => signedIn.some(m => m.type === 'event' && m.event.type === 'log.line' && m.event.refId === 'system'));
   await sleep(200);
   assert.equal(guest.some(m => m.type === 'event'), false, 'visitors never get events');
+  assert.equal(memberSocket.some(m => m.type === 'event' && m.event.type === 'log.line'), false, 'other accounts never get log.line');
+  // Catching up after a reconnect: the owner's page has the notice, the member's does not.
+  const since = (token: string) => call(`${url}/api/live/events?after=${encodeURIComponent(firstEvent)}`, { headers: { Authorization: `Bearer ${token}` } });
+  assert.ok((await since(owner.accessToken)).body.events.some((e: any) => e.type === 'log.line'));
+  assert.equal((await since(member.accessToken)).body.events.some((e: any) => e.type === 'log.line'), false);
   assert.equal(JSON.stringify(signedIn).includes('tk-live-secret'), false, 'the notice carries no content');
   const lines = await call(`${url}/api/logs?tab=system&q=${encodeURIComponent('một dòng log mới')}`, { headers: bearer });
   assert.equal(lines.status, 200);

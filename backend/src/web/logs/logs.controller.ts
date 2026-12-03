@@ -1,13 +1,15 @@
-import { Controller, Get, Inject, Param, Query, Res } from '@nestjs/common';
+import { Controller, Get, Inject, Param, Query, Res, UseGuards } from '@nestjs/common';
 import { Require } from '../../auth/auth.guard';
 import { LogsService } from './logs.service';
+import { OwnerOnlyGuard } from './owner.guard';
 import { LOG_LEVELS, MAX_LIMIT, CSV_MAX_ROWS, TAB_SOURCES, parseLogQuery } from './query';
 
 /**
- * Nhật ký (package LG). Owner only (`audit:view`: every signed-in account; visitors 401).
+ * Nhật ký (package LG). Owner only: visitors and bad tokens 401 (AuthGuard, `audit:view`), other accounts 403 (OwnerOnlyGuard).
  * Everything returned is redacted (SECURITY.md "Nhật ký").
  */
 @Controller()
+@UseGuards(OwnerOnlyGuard)
 export class LogsController {
   constructor(@Inject(LogsService) private readonly logs: LogsService) {}
 

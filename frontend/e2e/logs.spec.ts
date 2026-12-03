@@ -53,6 +53,36 @@ test.describe('nhật ký', () => {
     await noHorizontalScroll(page);
   });
 
+  test('tài khoản thành viên (admin): không thấy mục Nhật ký, /nhat-ky báo thiếu quyền, API trả 403', async ({ page, openGuest }) => {
+    // The owner creates a member account (role admin) through the existing account API.
+    const token = await ownerToken(page.request);
+    const member = { username: `ban-lg-${Date.now().toString(36)}`, password: 'mat-khau-ban-123', displayName: 'Bạn nhóm' };
+    const created = await page.request.post('/api/users', { headers: { Authorization: `Bearer ${token}` }, data: member });
+    expect(created.ok(), await created.text()).toBe(true);
+    expect((await created.json()).role).toBe('admin');
+    const login = await page.request.post('/api/auth/login', { data: { username: member.username, password: member.password } });
+    const memberToken = (await login.json()).accessToken as string;
+    for (const path of ['/api/logs', '/api/logs?tab=system', '/api/logs.csv', '/api/logs/meta', '/api/logs/files/backend.log']) {
+      const response = await page.request.get(path, { headers: { Authorization: `Bearer ${memberToken}` } });
+      expect(response.status(), path).toBe(403);
+      expect((await response.json()).code, path).toBe('FORBIDDEN');
+    }
+
+    await openGuest();
+    await page.getByRole('link', { name: 'Đăng nhập', exact: true }).click();
+    await page.getByLabel('Tên đăng nhập').fill(member.username);
+    await page.getByLabel('Mật khẩu').fill(member.password);
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await expect(page.getByTestId('logout')).toBeVisible();
+    await page.goto('/app/them');
+    await expect(page.getByRole('link', { name: 'Hệ thống' }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Nhật ký' })).toHaveCount(0);
+    await page.goto('/app/nhat-ky');
+    await expect(page.getByText('Chỉ chủ xem được Nhật ký')).toBeVisible();
+    await expect(rows(page)).toHaveCount(0);
+    await noHorizontalScroll(page);
+  });
+
   test('chủ: ba tab có dòng, lọc mức và nguồn, tìm, theo dõi trực tiếp, xuất CSV, không lộ bí mật', async ({ page, sim, openGuest, signIn, shot, expectNoSeriousA11y }) => {
     test.setTimeout(150_000);
     const { deviceId } = await sim.info();

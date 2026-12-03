@@ -41,7 +41,7 @@ Thân lỗi `{ statusCode, message, code, ...extra }` (giữ thân Nest cũ, th�
 
 ## Nhật ký (gói LG): `src/web/logs/`
 
-Chỉ chủ (`@Require('audit:view')`: mọi tài khoản đăng nhập; khách và token sai/thu hồi 401). Mọi chuỗi trả về đã qua `redact()` (SECURITY.md mục 7).
+Chỉ tài khoản chủ (role `owner`): khách và token sai/thu hồi 401 (`@Require('audit:view')`), tài khoản khác (role `admin`) 403 `FORBIDDEN` (`OwnerOnlyGuard`). Mọi chuỗi trả về đã qua `redact()` (SECURITY.md mục 7).
 
 - `GET /api/logs?tab=actions|device|system&level=info,warn,error&source=a,b&deviceId=&from=&to=&q=&cursor=&limit=` → `{ items, nextCursor, followCursor, more }`. Mặc định `tab=actions`, `limit` 50 (1–100, ngoài khoảng 400). Mới nhất trước, cùng thời điểm thì theo `id` giảm dần. `nextCursor` (null là hết) cho trang cũ hơn. `from`/`to` là ISO; `q` tối đa 200 ký tự, không phân biệt hoa thường (cả tiếng Việt), tìm trên chữ đã redact (bí mật bị ẩn không tìm ra được).
 - **Theo dõi trực tiếp:** `GET /api/logs?...&newer=<followCursor>` trả các mục mới hơn mục đó (mới nhất trước), `followCursor` mới để gọi tiếp, `more: true` khi còn nhiều hơn một trang (gọi lại ngay). Không dùng chung `cursor` và `newer`.
@@ -53,7 +53,7 @@ Chỉ chủ (`@Require('audit:view')`: mọi tài khoản đăng nhập; khách 
 - `GET /api/logs/files/:name?level=&q=&cursor=&limit=` → `{ name, items, nextCursor, truncated }`: tệp trong thư mục log (dòng cuối trước; chỉ đọc 2 MB cuối, tối đa 20 000 dòng). Tên chỉ là tên tệp `.log`/`.txt` nằm ngay trong thư mục; sai hoặc không có → 404.
 - **Thư mục log:** `AIOT_LOG_DIR` (mặc định `backend/logs`, nơi `scripts/aiot-supervisor.ps1` ghi `backend-<giờ>.log`, `.err.log`, `supervisor.log`, `tunnel.log`). Chế độ demo luôn đọc `backend/.demo/logs` (demo-server ghi tệp mẫu), không bao giờ đọc `backend/logs` thật.
 - **Tab Hệ thống** là bộ đệm vòng 2000 dòng trong tiến trình: `console.log/info/debug` (info), `warn`, `error` được bọc (vẫn in ra terminal và `backend.log` như cũ), redact khi ghi. Voice bridge in qua `Local voice: ...`. Mỗi 60 s đọc `/api/tags`, `/health` (không suy luận) và ghi một dòng khi Ollama, bridge hoặc TTS đổi trạng thái (`AIOT_LOG_STATUS=false` để tắt).
-- **Live:** dòng mới → `{ type: 'event', event: { type: 'log.line', deviceId: null, refId: 'actions'|'device'|'system' } }`, mỗi tab tối đa một lần mỗi 1,5 s, không kèm nội dung. Màn đang "Theo dõi trực tiếp" gọi `GET /api/logs?...&newer=<followCursor>` khi nhận sự kiện của tab đang mở; sau `live.onReset` thì tải lại trang đầu.
+- **Live:** dòng mới → `{ type: 'event', event: { type: 'log.line', deviceId: null, refId: 'actions'|'device'|'system' } }`, chỉ tới socket của role `owner` (cả khi đọc bù qua `GET /api/live/events`), mỗi tab tối đa một lần mỗi 1,5 s, không kèm nội dung. Màn đang "Theo dõi trực tiếp" gọi `GET /api/logs?...&newer=<followCursor>` khi nhận sự kiện của tab đang mở; sau `live.onReset` thì tải lại trang đầu.
 - **Bảng mới:** `web_device_events` (migration `0100_device_events`): kết nối/mất kết nối/ACK timeout; xóa dòng cũ hơn 90 ngày khi khởi động. `AuthService.onAudit(listener)` gọi sau mỗi lần ghi audit.
 
 ## Trang và `/app/`

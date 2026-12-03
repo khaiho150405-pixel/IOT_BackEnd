@@ -25,6 +25,10 @@ export type LiveEventsPage =
 
 export const LIVE_BUFFER_SIZE = 500;
 
+/** Events only the owner account receives (Nhật ký notices); every other event goes to all accounts. */
+export const ownerEvent = (event: Pick<LiveEvent, 'type'>) => event.type === 'log.line';
+export const canReceive = (event: Pick<LiveEvent, 'type'>, role: string | undefined) => !ownerEvent(event) || role === 'owner';
+
 const seqOf = (eventId: string) => Number(eventId.slice(eventId.lastIndexOf('-') + 1));
 
 /**

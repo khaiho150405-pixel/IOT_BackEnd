@@ -51,5 +51,14 @@ Rebase lên `feature/web-app` 0391d17 (UI-A, B2, B3, B4): không xung đột.
 
 ### Lệch yêu cầu
 
-- Mục Nhật ký chỉ hiện với role `owner` (theo `ownerOnly` của UI-A) và màn chặn tài khoản khác; còn API vẫn theo `audit:view` nên mọi tài khoản đăng nhập đọc được (hệ thống chỉ có một loại tài khoản). Muốn API cũng chỉ cho tài khoản đầu tiên thì cần quyết định của Dev.
+- (Đã xử lý theo quyết định của Dev, xem mục dưới) API Nhật ký ban đầu cho mọi tài khoản đăng nhập.
 - Tabs tự viết theo API shadcn thay vì bản Radix (chưa có gói, không được thêm dependency).
+
+## Khóa API chỉ cho chủ (quyết định của Dev)
+
+- [x] `OwnerOnlyGuard` (`backend/src/web/logs/owner.guard.ts`, `@UseGuards` trên `LogsController`): cả 4 route `/api/logs*` chỉ cho role `owner`; tài khoản khác (role `admin`) 403 `FORBIDDEN` và ghi audit `denied`; chưa đăng nhập vẫn 401 (AuthGuard). Không đổi `audit:view` của route khác.
+- [x] Live: `canReceive(event, role)` trong `web/live/live-events.ts` (+4 dòng); `LiveHub.broadcast` (+1 dòng) và `GET /api/live/events` (2 dòng) bỏ `log.line` với role khác `owner`.
+- [x] Ma trận: 4 dòng logs `{ anon: 401, account: 403, owner: 200 }` (tệp không có: owner 404); mô tả WS_MATRIX.
+- [x] Unit `logs.test.ts`: tài khoản do chủ tạo (role admin) nhận 403 `FORBIDDEN` ở 5 đường dẫn, socket của nó không nhận `log.line`, `/api/live/events` của nó không có `log.line` (của chủ có).
+- [x] E2E `logs.spec.ts`: chủ tạo tài khoản thành viên qua `POST /api/users`; tài khoản đó nhận 403 ở 5 API, đăng nhập bằng form thì "Thêm" không có Nhật ký, `/app/nhat-ky` hiện "Chỉ chủ xem được Nhật ký". Frontend không phải sửa (mục `ownerOnly` và màn đã chặn role khác).
+- [x] Kiểm (tuần tự): backend typecheck/lint xanh, unit 231/231 (ma trận bảo mật 11/11); frontend typecheck/lint xanh, unit 167/167; e2e 390 `--workers=1` dưới khóa: `logs.spec.ts` 3/3.

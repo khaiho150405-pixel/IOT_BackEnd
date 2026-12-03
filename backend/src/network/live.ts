@@ -5,7 +5,7 @@ import { AuthService, AuthUser } from '../auth/auth.service';
 import { DevicesService } from '../aiot/devices.service';
 import { routeUpgrade } from './upgrade';
 import { clientIp } from '../auth/auth.guard';
-import { LiveEvent, LiveEvents } from '../web/live/live-events';
+import { LiveEvent, LiveEvents, canReceive } from '../web/live/live-events';
 import { isAllowedWsOrigin, publicView } from '../web/security/security';
 
 interface LiveClient {
@@ -65,6 +65,7 @@ export class LiveHub implements OnModuleDestroy {
   private broadcast(event: LiveEvent) {
     for (const c of this.clients) {
       if (!c.user || c.guest || !c.token) continue;
+      if (!canReceive(event, c.user.role)) continue;
       if (event.deviceId !== null && !c.deviceIds?.has(event.deviceId)) continue;
       this.send(c, { type: 'event', event });
     }
