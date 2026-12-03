@@ -45,7 +45,10 @@ Nhánh `web/lg3` (từ `feature/web-app` e25bac2), thư mục `wt-aiot/web-lg2`.
 
 ## (5) Nghiệm thu cuối `npm run check:full`
 
-Xem `docs/web/ACCEPTANCE.md` mục "UI mới v2".
+Chi tiết: `docs/web/ACCEPTANCE.md` mục "UI mới v2, nghiệm thu cuối (gói LG3)". Một lần trọn bộ 17:13–17:40 (27 phút 28 giây), không bị ngắt vì RAM: lint, typecheck, build, check:public xanh; unit backend 236/236, frontend 178/178 (22 tệp); e2e backend 4/4; e2e frontend 202 đạt, 30 bỏ qua có chủ ý, 2 hỏng (360: 63/15/0, 390: 77/0/1, 1440: 62/15/1).
+
+- Ca hỏng (lỗi test, đã sửa): `logs.spec.ts` "chủ…", bước theo dõi trực tiếp ở 390/1440: đồng hồ e2e bị `rules`/`schedules` của project 360 dời đi, một dòng "Hết cảnh báo" mang giờ 05/01 thành khóa theo dõi nên lệnh đèn mới không bao giờ "mới hơn". Sửa: lọc nguồn "web" trước khi bật theo dõi.
+- Chạy lại `logs` + `rules` + `schedules` ở 360/390/1440 đúng thứ tự gây lỗi: 36/36 đạt (3,1 phút).
 
 ## Sửa ngoài vùng
 

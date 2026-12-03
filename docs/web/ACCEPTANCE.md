@@ -4,7 +4,30 @@ Bằng chứng cho từng ca SPEC 8, Mức 1 và Mức 2. Phần không tự đ�
 
 Mọi kiểm thử tự động chạy trên laptop phát triển với backend giả lập (`backend/scripts/e2e-server.mjs`: cổng ngẫu nhiên, ESP32 giả lập theo đúng giao thức firmware, Ollama và voice bridge giả). Không có board, điện thoại, model hay tunnel thật.
 
-## UI mới v2: `npm run check:full` (2026-12-03): lần trọn bộ ĐỎ vì một lỗi mã ở Nhật ký (LG), đã sửa và chạy lại phần liên quan: XANH
+## UI mới v2, nghiệm thu cuối (gói LG3): `npm run check:full` trọn bộ (2026-12-03): mọi bước xanh trừ 1 lỗi test e2e, đã sửa và chạy lại: XANH
+
+Nhánh `web/lg3` (từ `feature/web-app` e25bac2 + LG3: Nhật ký Việt hoá chi tiết/intent, CSV cùng nhãn; xem `docs/web/progress/LG3.md`), thư mục `wt-aiot/web-lg2`. Một lần chạy trọn bộ, không bị ngắt vì RAM, không có worker khác (chỉ demo của Dev chạy nhẹ ở 3200/3543), dưới khóa `.e2e.lock` (`AIOT_E2E_LOCK`), Playwright một worker. Bắt đầu 17:13:01, xong 17:40:29 (giờ Việt Nam; 27 phút 28 giây).
+
+| Bước | Kết quả | Thời gian |
+|---|---|---|
+| lint backend, lint frontend | Xanh | 12,8 s, 16,8 s |
+| typecheck backend, typecheck frontend | Xanh | 21,7 s, 22,3 s |
+| unit backend | 236/236 | 86,0 s |
+| unit frontend | 178/178 (22 tệp) | 36,7 s |
+| build frontend, build backend | Xanh | 26,4 s, 23,3 s |
+| check:public | Xanh | 0,3 s |
+| e2e backend | 4/4 | 189,6 s |
+| e2e frontend 360/390/1440 (78 ca mỗi kích thước, 234 lượt) | **202 đạt, 30 bỏ qua có chủ ý, 2 hỏng** | 1208,5 s (20,1 phút) |
+
+Theo kích thước: 360: 63 đạt, 15 bỏ qua, 0 hỏng; 390: 77 đạt, 0 bỏ qua, 1 hỏng; 1440: 62 đạt, 15 bỏ qua, 1 hỏng. Bỏ qua có chủ ý: như lần trước (các ca chỉ chạy ở 390: đo độ trễ, offline, demo, `layout.spec.ts`, phần bố cục của `room.spec.ts`).
+
+**Ca hỏng: `logs.spec.ts` "chủ: ba tab có dòng, … theo dõi trực tiếp …" ở 390 và 1440: lỗi test, đã sửa (2 dòng + chú thích).** Các project chạy nối nhau trên cùng một backend e2e; `rules.spec.ts`/`schedules.spec.ts` của project 360 dời đồng hồ e2e, để lại một dòng "Hết cảnh báo: ESP32 mất kết nối…" mang giờ tương lai (21:00:03 05/01). Ở 390/1440 dòng đó đứng đầu tab Thao tác và trở thành khóa theo dõi, nên lệnh đèn "bây giờ" không bao giờ "mới hơn" và không hiện dấu "Mới". Ở 360 `logs.spec.ts` chạy trước `rules.spec.ts` nên đạt. Sửa: bước theo dõi trực tiếp lọc nguồn "web" (dòng audit ghi bằng giờ thật) trước khi bật theo dõi. Không phải lỗi mã: giờ tương lai chỉ có với đồng hồ giả của e2e (ghi chú cho Dev: nếu đồng hồ máy chủ từng chạy nhanh, một dòng giờ tương lai cũng làm "Theo dõi trực tiếp" đứng cho tới giờ đó).
+
+**Chạy lại sau khi sửa** (`logs.spec.ts` + `rules.spec.ts` + `schedules.spec.ts` ở 360/390/1440, đúng thứ tự gây lỗi, 17:53–17:56, 3,1 phút): **36/36 đạt** (mỗi kích thước 12/12). Các spec khác không đổi so với lượt trọn bộ ở trên (đã đạt ở cả ba kích thước).
+
+Test mới của LG3: unit backend `logs.test.ts` "labels (LG3)", "CSV (LG3)"; unit frontend `labels.test.ts` +3 (intent, chi tiết tiếng Anh, đối chiếu bảng với backend); e2e `logs.spec.ts` "bố cục": lệnh đèn mất ACK + lệnh gõ "bật đèn giúp mình", màn hình và CSV có "ESP32 không xác nhận lệnh đèn (quá thời gian)" và "→ Bật đèn", không có "acknowledgement", " -> " (đạt ở 360/390/1440).
+
+## UI mới v2, lần trước: `npm run check:full` (2026-12-03): lần trọn bộ ĐỎ vì một lỗi mã ở Nhật ký (LG), đã sửa và chạy lại phần liên quan: XANH
 
 `feature/web-app` = 7798074 (UI-A, B1, B1b, B2, B3, B4, LG), kiểm trên nhánh `web/final`. Một lần chạy trọn bộ, không bị ngắt vì RAM, máy không có worker khác, dưới khóa `.e2e.lock`, Playwright một worker, Chromium 159.0.8154.6. Bắt đầu 15:04:11, xong 15:30:16 (giờ Việt Nam; 26 phút 5 giây).
 
