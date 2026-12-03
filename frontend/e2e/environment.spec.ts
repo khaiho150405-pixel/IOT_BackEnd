@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from './fixtures/test';
+import { bigEnoughTargets, noHorizontalScroll } from './support/layout';
 import type { Page } from '@playwright/test';
 
 /**
@@ -65,7 +66,13 @@ test.describe('môi trường', () => {
       expect(Number(await chart.getAttribute('data-segments')) - 1, 'gaps on the chart').toBe(gaps);
       expect(await chart.locator('[data-gap]').count()).toBeGreaterThanOrEqual(gaps);
 
-      const rows = page.getByTestId('env-table').locator('tbody tr');
+      const table = page.getByTestId('env-table');
+      const disclosure = page.locator('main summary').filter({ hasText: 'Bảng số' });
+      await expect(disclosure).toBeVisible();
+      await expect(table).toBeHidden();
+      await disclosure.click();
+      await expect(table).toBeVisible();
+      const rows = table.locator('tbody tr');
       await expect(rows).toHaveCount(points);
       const tableTimes = await rows.evaluateAll(trs => trs.map(tr => tr.getAttribute('data-at')!));
 
@@ -89,8 +96,20 @@ test.describe('môi trường', () => {
       // Overall min/max shown under the chart.
       await expect(page.getByText(`${comma(EXTREME.temperatureMin, 1)} – ${comma(EXTREME.temperatureMax, 1)} °C`)).toBeVisible();
       if (range === '24h') {
-        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-        expect(overflow, 'no sideways scroll').toBeLessThanOrEqual(0);
+        await noHorizontalScroll(page);
+        await bigEnoughTargets(page);
+        const box = (await disclosure.boundingBox())!;
+        const minTarget = await page.evaluate(() => matchMedia('(max-width: 56.249rem), (pointer: coarse)').matches ? 44 : 32);
+        expect(box.width).toBeGreaterThanOrEqual(minTarget);
+        expect(box.height).toBeGreaterThanOrEqual(minTarget);
+        const stats = page.locator('[data-testid^="env-stats-"]');
+        await expect(stats.locator('dt')).toHaveCount(4);
+        await expect(stats.locator('dd')).toHaveCount(4);
+        for (const tag of ['dt', 'dd']) {
+          const sizes = await stats.locator(tag).evaluateAll(cells => cells.map(cell => getComputedStyle(cell).fontSize));
+          expect(new Set(sizes).size, `consistent ${tag} font size`).toBe(1);
+        }
+        await expect(page.locator('main [style]')).toHaveCount(0);
         await page.getByTestId('env-summary').evaluate(element => element.scrollIntoView({ block: 'start' }));
         await shot('moi-truong-24h');
       }

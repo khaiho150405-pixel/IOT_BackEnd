@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ChevronDown, Download } from 'lucide-react';
 import { ApiError } from '../../api/errors';
 import { useDevices, useHttp } from '../../api/services';
-import { Button, ScreenState, formatDateTime, formatNumber, useToast } from '../../ui';
+import { Button, buttonVariants } from '../../components/ui/button';
+import { Card, CardContent, CardHeader } from '../../components/ui/card';
+import { Label } from '../../components/ui/label';
+import { NativeSelect } from '../../components/ui/native-select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import { ScreenState, formatDateTime, formatNumber, useToast } from '../../ui';
 import { Chart } from './Chart';
 import type { HistoryResponse, Quantity, RangeKey } from './series';
 import { QUANTITY, RANGES, csvFileName, innerGapCount, summarize } from './series';
 import './environment.css';
 
 const REFRESH_MS = 60_000;
+const RANGE_BUTTONS = { '24h': '24 giờ', '7d': '7 ngày' } as const;
 
 type Load =
   | { kind: 'loading' }
@@ -18,10 +25,18 @@ function SummaryRow({ data, quantity }: { data: HistoryResponse; quantity: Quant
   const s = summarize(data.points, quantity);
   const q = QUANTITY[quantity];
   if (!s) return null;
+  const stats = [
+    { label: 'Trung bình', value: formatNumber(s.average, q.unit, q.digits) },
+    { label: 'Thấp nhất – cao nhất', value: `${formatNumber(s.min, '', q.digits).trim()} – ${formatNumber(s.max, q.unit, q.digits)}` },
+  ];
   return (
-    <dl className="metrics env-summary">
-      <div className="metric"><dt>Trung bình</dt><dd>{formatNumber(s.average, q.unit, q.digits)}</dd></div>
-      <div className="metric"><dt>Thấp nhất – cao nhất</dt><dd>{`${formatNumber(s.min, '', q.digits).trim()} – ${formatNumber(s.max, q.unit, q.digits)}`}</dd></div>
+    <dl className="grid grid-cols-2 gap-2" data-testid={`env-stats-${quantity}`}>
+      {stats.map(stat => (
+        <div key={stat.label} className="grid content-start gap-1 rounded-lg bg-muted p-2.5">
+          <dt className="text-xs text-muted-foreground">{stat.label}</dt>
+          <dd className="text-base leading-snug font-semibold tabular-nums">{stat.value}</dd>
+        </div>
+      ))}
     </dl>
   );
 }
@@ -95,67 +110,96 @@ export function EnvironmentPage() {
     const holes = innerGapCount(data.points, data.bucketMinutes);
     body = (
       <>
-        <p className="muted" data-testid="env-summary">
+        <p className="text-sm text-muted-foreground" data-testid="env-summary">
           {`${data.points.length} điểm, ${info.tick}`}{holes ? `, ${holes} khoảng trống không có mẫu (vùng gạch chéo)` : ''}.
-          {' '}Đường: trung bình; dải mờ: thấp nhất – cao nhất; nét đứt: ngưỡng cảnh báo.
+          {' '}Đường liền là trung bình, dải mờ là khoảng thấp nhất – cao nhất và nét đứt là ngưỡng cảnh báo.
         </p>
-        {(['temperature', 'humidity'] as const).map(quantity => (
-          <section key={quantity} className="card" aria-labelledby={`env-${quantity}`}>
-            <h3 id={`env-${quantity}`}>{`${QUANTITY[quantity].label} (${QUANTITY[quantity].unit})`}</h3>
-            <Chart quantity={quantity} points={data.points} bucketMinutes={data.bucketMinutes} from={from} to={to} long={range === '7d'}
-              limits={limits && (quantity === 'temperature' ? { low: limits.temperatureLow, high: limits.temperatureHigh } :
-                { low: limits.humidityLow, high: limits.humidityHigh })} />
-            <SummaryRow data={data} quantity={quantity} />
-          </section>
-        ))}
-        <details className="card env-table">
-          <summary>{`Bảng số (${data.points.length} điểm)`}</summary>
-          <div className="env-table-scroll">
-            <table data-testid="env-table">
+        <div className="grid min-w-0 gap-4 md:grid-cols-2">
+          {(['temperature', 'humidity'] as const).map(quantity => (
+            <section key={quantity} className="min-w-0" aria-labelledby={`env-${quantity}`}>
+              <Card className="h-full gap-3 py-4">
+                <CardHeader className="px-4 md:px-5">
+                  <h3 id={`env-${quantity}`}>{`${QUANTITY[quantity].label} (${QUANTITY[quantity].unit})`}</h3>
+                </CardHeader>
+                <CardContent className="grid gap-2 px-4 md:px-5">
+                  <Chart quantity={quantity} points={data.points} bucketMinutes={data.bucketMinutes} from={from} to={to} long={range === '7d'}
+                    limits={limits && (quantity === 'temperature' ? { low: limits.temperatureLow, high: limits.temperatureHigh } :
+                      { low: limits.humidityLow, high: limits.humidityHigh })} />
+                  <SummaryRow data={data} quantity={quantity} />
+                </CardContent>
+              </Card>
+            </section>
+          ))}
+        </div>
+        <Card className="min-w-0 gap-0 py-0">
+          <details className="group">
+            <summary data-slot="button" className={buttonVariants({
+              variant: 'ghost', className: 'w-full cursor-pointer justify-between rounded-xl px-4 font-semibold md:px-5 [&::-webkit-details-marker]:hidden',
+            })}>
+              {`Bảng số (${data.points.length} điểm)`}
+              <ChevronDown aria-hidden="true" className="group-open:rotate-180" />
+            </summary>
+            <Table data-testid="env-table" className="tabular-nums" containerProps={{
+              className: 'max-h-96 overflow-auto rounded-b-xl border-t',
+              tabIndex: 0,
+              role: 'region',
+              'aria-label': 'Số đo nhiệt độ và độ ẩm',
+            }}>
               <caption className="sr-only">{`Nhiệt độ và độ ẩm, ${info.label.toLowerCase()}, ${info.tick}`}</caption>
-              <thead>
-                <tr><th scope="col">Thời điểm</th><th scope="col">Số mẫu</th><th scope="col">Nhiệt độ TB (min–max) °C</th><th scope="col">Độ ẩm TB (min–max) %</th></tr>
-              </thead>
-              <tbody>
+              <TableHeader className="sticky top-0 bg-card">
+                <TableRow>
+                  <TableHead scope="col">Thời điểm</TableHead>
+                  <TableHead scope="col" className="text-right">Số mẫu</TableHead>
+                  <TableHead scope="col" className="text-right">Nhiệt độ TB (min–max) °C</TableHead>
+                  <TableHead scope="col" className="text-right">Độ ẩm TB (min–max) %</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {data.points.map(p => (
-                  <tr key={p.at} data-at={p.at}>
-                    <td>{formatDateTime(p.at)}</td>
-                    <td>{p.samples}</td>
-                    <td>{`${formatNumber(p.temperature, '', 2).trim()} (${formatNumber(p.temperatureMin, '', 1).trim()}–${formatNumber(p.temperatureMax, '', 1).trim()})`}</td>
-                    <td>{`${formatNumber(p.humidity, '', 2).trim()} (${formatNumber(p.humidityMin, '', 1).trim()}–${formatNumber(p.humidityMax, '', 1).trim()})`}</td>
-                  </tr>
+                  <TableRow key={p.at} data-at={p.at}>
+                    <TableCell>{formatDateTime(p.at)}</TableCell>
+                    <TableCell className="text-right">{p.samples}</TableCell>
+                    <TableCell className="text-right">{`${formatNumber(p.temperature, '', 2).trim()} (${formatNumber(p.temperatureMin, '', 1).trim()}–${formatNumber(p.temperatureMax, '', 1).trim()})`}</TableCell>
+                    <TableCell className="text-right">{`${formatNumber(p.humidity, '', 2).trim()} (${formatNumber(p.humidityMin, '', 1).trim()}–${formatNumber(p.humidityMax, '', 1).trim()})`}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
+              </TableBody>
+            </Table>
+          </details>
+        </Card>
       </>
     );
   }
 
   return (
-    <div className="stack">
+    <div className="grid min-w-0 gap-4">
       <h2>Môi trường</h2>
-      <div className="card stack">
-        {devices && devices.length > 1 && (
-          <div className="field">
-            <label htmlFor="env-device">Thiết bị</label>
-            <select id="env-device" className="input" value={selected ?? ''} onChange={event => setDeviceId(event.target.value)}>
-              {devices.map(device => <option key={device.id} value={device.id}>{device.name}</option>)}
-            </select>
+      <Card className="py-4">
+        <CardContent className="grid min-w-0 gap-3 px-4 md:px-5">
+          {devices && devices.length > 1 && (
+            <div className="grid min-w-0 gap-1.5 md:max-w-xs">
+              <Label htmlFor="env-device">Thiết bị</Label>
+              <NativeSelect id="env-device" value={selected ?? ''} onChange={event => setDeviceId(event.target.value)}>
+                {devices.map(device => <option key={device.id} value={device.id}>{device.name}</option>)}
+              </NativeSelect>
+            </div>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex gap-1 rounded-lg bg-muted p-1" role="group" aria-label="Khoảng thời gian">
+              {(['24h', '7d'] as const).map(key => (
+                <Button key={key} size="sm" data-testid={`range-${key}`} aria-pressed={range === key} variant={range === key ? 'default' : 'ghost'}
+                  onClick={() => setRange(key)}>{RANGE_BUTTONS[key]}</Button>
+              ))}
+            </div>
+            <Button data-testid="csv-export" variant="outline" onClick={() => { void exportCsv(); }}
+              disabled={!selected || load.kind !== 'ready' || stale || exporting}>
+              <Download aria-hidden="true" />
+              {exporting ? 'Đang xuất…' : 'Xuất CSV'}
+            </Button>
           </div>
-        )}
-        <div className="row" role="group" aria-label="Khoảng thời gian">
-          {(['24h', '7d'] as const).map(key => (
-            <Button key={key} data-testid={`range-${key}`} aria-pressed={range === key} variant={range === key ? 'primary' : 'secondary'}
-              onClick={() => setRange(key)}>{RANGES[key].label}</Button>
-          ))}
-          <Button data-testid="csv-export" onClick={() => { void exportCsv(); }} disabled={!selected || load.kind !== 'ready' || stale || exporting}>
-            {exporting ? 'Đang xuất…' : 'Xuất CSV'}
-          </Button>
-        </div>
-        <p className="muted">{`Đang xem: ${info.label} tính tới bây giờ (không phải từ đầu ngày), ${info.tick}. CSV xuất đúng khoảng và độ chia này.`}</p>
-      </div>
+          <p className="text-sm text-muted-foreground">{`Đang xem: ${info.label} tính tới bây giờ, ${info.tick}. CSV dùng cùng khoảng và độ chia.`}</p>
+        </CardContent>
+      </Card>
       {body}
     </div>
   );

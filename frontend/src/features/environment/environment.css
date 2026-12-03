@@ -1,16 +1,10 @@
 /* Môi trường (MT): SVG chart colours come from the design tokens, so light and dark both work. */
 .env-chart { width: 100%; height: auto; display: block; }
 .env-grid { stroke: var(--border); stroke-width: 1; }
-.env-axis { fill: var(--muted); font-size: 11px; }
-.env-band { fill: var(--accent); fill-opacity: 0.16; stroke: none; }
-.env-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
-.env-dot { fill: var(--accent); }
+.env-axis { fill: var(--muted); font-size: 10px; }
+.env-band { fill: var(--primary); fill-opacity: 0.16; stroke: none; }
+.env-line { fill: none; stroke: var(--primary); stroke-width: 2; stroke-linejoin: round; }
+.env-dot { fill: var(--primary); }
 .env-limit { stroke: var(--warn); stroke-width: 1.5; stroke-dasharray: 5 4; }
-.env-limit-text { fill: var(--warn); font-size: 10px; }
+.env-limit-text { fill: var(--warn); font-size: 9px; }
 .env-hatch { stroke: var(--muted); stroke-width: 1; stroke-opacity: 0.35; }
-.env-summary { margin-top: 8px; }
-.env-table summary { cursor: pointer; min-height: var(--tap); display: flex; align-items: center; font-weight: 600; }
-.env-table-scroll { overflow-x: auto; max-height: 420px; overflow-y: auto; }
-.env-table table { border-collapse: collapse; width: 100%; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
-.env-table th, .env-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
-.env-table thead th { position: sticky; top: 0; background: var(--surface); }
