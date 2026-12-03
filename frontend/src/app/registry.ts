@@ -9,6 +9,7 @@ import { navItems as alerts } from '../features/alerts/nav';
 import { navItems as push } from '../features/push/nav';
 import { navItems as rules } from '../features/rules/nav';
 import { navItems as system } from '../features/system/nav';
+import { navItems as logs } from '../features/logs/nav';
 import { routes as roomRoutes } from '../features/room/routes';
 import { routes as controlRoutes } from '../features/control/routes';
 import { routes as conversationsRoutes } from '../features/conversations/routes';
@@ -18,15 +19,16 @@ import { routes as alertsRoutes } from '../features/alerts/routes';
 import { routes as pushRoutes } from '../features/push/routes';
 import { routes as rulesRoutes } from '../features/rules/routes';
 import { routes as systemRoutes } from '../features/system/routes';
+import { routes as logsRoutes } from '../features/logs/routes';
 
-/** The single place that lists the nine features. Packages edit their own folder, not this file. */
+/** The single place that lists the ten features. Packages edit their own folder, not this file. */
 export const featureNav: NavItem[] = [
-  ...room, ...control, ...conversations, ...environment, ...schedules, ...alerts, ...push, ...rules, ...system,
+  ...room, ...control, ...conversations, ...environment, ...schedules, ...alerts, ...push, ...rules, ...system, ...logs,
 ];
 
 export const featureRoutes: FeatureRoute[] = [
   ...roomRoutes, ...controlRoutes, ...conversationsRoutes, ...environmentRoutes, ...schedulesRoutes,
-  ...alertsRoutes, ...pushRoutes, ...rulesRoutes, ...systemRoutes,
+  ...alertsRoutes, ...pushRoutes, ...rulesRoutes, ...systemRoutes, ...logsRoutes,
 ];
 
 
