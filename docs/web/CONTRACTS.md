@@ -35,9 +35,26 @@ Thân lỗi `{ statusCode, message, code, ...extra }` (giữ thân Nest cũ, th�
 
 ## Live
 
-- `/api/live` giữ giao thức cũ. `ready` của chủ thêm `cursor`. Chủ nhận `{ type: 'event', event: { type, eventId, deviceId, at, refId? } }`; khách không bao giờ nhận. Phát bằng `liveEvents.publish({ type, deviceId, refId })` với loại `conversation.created`, `schedule.changed`, `schedule.ran`, `alert.opened`, `alert.closed`, `rule.ran`, `settings.changed`; `deviceId: null` gửi mọi chủ.
+- `/api/live` giữ giao thức cũ. `ready` của chủ thêm `cursor`. Chủ nhận `{ type: 'event', event: { type, eventId, deviceId, at, refId? } }`; khách không bao giờ nhận. Phát bằng `liveEvents.publish({ type, deviceId, refId })` với loại `conversation.created`, `schedule.changed`, `schedule.ran`, `alert.opened`, `alert.closed`, `rule.ran`, `settings.changed`, `log.line` (LG); `deviceId: null` gửi mọi chủ.
 - `GET /api/live/events?after=<eventId>` (cần đăng nhập) → `{ reset: false, events, cursor }`. Không có `after`, cursor của lần chạy server khác, hoặc cũ hơn bộ đệm 500 sự kiện → `{ reset: true, events: [], cursor }`: tải lại snapshot rồi đi tiếp từ `cursor` (khớp `src/api/live.ts` của NF).
 - Trạng thái thiết bị cho UI lấy từ snapshot: `connected`, `sensor.receivedAt` (= `lastSampleAt`). DK thêm chẩn đoán.
+
+## Nhật ký (gói LG): `src/web/logs/`
+
+Chỉ chủ (`@Require('audit:view')`: mọi tài khoản đăng nhập; khách và token sai/thu hồi 401). Mọi chuỗi trả về đã qua `redact()` (SECURITY.md mục 7).
+
+- `GET /api/logs?tab=actions|device|system&level=info,warn,error&source=a,b&deviceId=&from=&to=&q=&cursor=&limit=` → `{ items, nextCursor, followCursor, more }`. Mặc định `tab=actions`, `limit` 50 (1–100, ngoài khoảng 400). Mới nhất trước, cùng thời điểm thì theo `id` giảm dần. `nextCursor` (null là hết) cho trang cũ hơn. `from`/`to` là ISO; `q` tối đa 200 ký tự, không phân biệt hoa thường (cả tiếng Việt), tìm trên chữ đã redact (bí mật bị ẩn không tìm ra được).
+- **Theo dõi trực tiếp:** `GET /api/logs?...&newer=<followCursor>` trả các mục mới hơn mục đó (mới nhất trước), `followCursor` mới để gọi tiếp, `more: true` khi còn nhiều hơn một trang (gọi lại ngay). Không dùng chung `cursor` và `newer`.
+- `item`: `{ id, tab, at, level: 'info'|'warn'|'error', source, message, deviceId, actor, action, result, detail, private? }`. `id` có tiền tố nguồn (`audit:`, `sched:`, `rule:`, `alert-open:`, `alert-close:`, `dev:`, `boot:`, `sys:`, `file:`). `message` là một câu tiếng Việt dựng sẵn ("Bật đèn", "ESP32 mất kết nối", "ESP32 khởi động lại: Sụt nguồn (brownout)"). `private: true` = nội dung hội thoại giọng nói (transcript/reply).
+- **Nguồn theo tab** (`source=`): `actions`: `web`, `app`, `voice`, `mqtt`, `system` (cột `source` của `aiot_audit_logs`), `schedule` (`web_schedule_runs`), `rule` (`web_rule_runs`), `alert` (mở và đóng của `web_alert_events`). `device`: `connection` (kết nối/mất kết nối kèm lý do: mất nhịp tim, mã đóng WebSocket, thời gian đã kết nối), `ack` (lệnh không có ACK, lấy từ audit lỗi), `boot` (`web_device_boots`, lý do reset; panic/watchdog/brownout là `error`, bật nguồn `info`, còn lại `warn`). `system`: `backend`, `esp32`, `bridge`, `ollama`, `tts`, `voice`, `mqtt`, `auth`, `db`.
+- **Mức:** audit `ok`→info, `denied`→warn, `error`→error; lịch `missed`/`unconfirmed`→warn, `failed`→error; luật `unconfirmed`→warn, `failed`→error; cảnh báo mở→warn, đóng→info.
+- `GET /api/logs.csv?<cùng bộ lọc, không cursor>` → CSV UTF-8 có BOM, CRLF, tối đa 5000 dòng (`limit` ≤ 5000), cột `thoi_diem,muc,nguon,thiet_bi,nguoi,hanh_dong,ket_qua,noi_dung,chi_tiet`; ô bắt đầu bằng `= + - @` được thêm `'`. Tên tệp `nhat-ky-<tab>-<ngày>.csv`.
+- `GET /api/logs/meta` → `{ tabs: { actions: [...], device: [...], system: [...] }, levels, maxLimit: 100, csvMaxRows: 5000, files: [{ name, size, modifiedAt }] }`.
+- `GET /api/logs/files/:name?level=&q=&cursor=&limit=` → `{ name, items, nextCursor, truncated }`: tệp trong thư mục log (dòng cuối trước; chỉ đọc 2 MB cuối, tối đa 20 000 dòng). Tên chỉ là tên tệp `.log`/`.txt` nằm ngay trong thư mục; sai hoặc không có → 404.
+- **Thư mục log:** `AIOT_LOG_DIR` (mặc định `backend/logs`, nơi `scripts/aiot-supervisor.ps1` ghi `backend-<giờ>.log`, `.err.log`, `supervisor.log`, `tunnel.log`). Chế độ demo luôn đọc `backend/.demo/logs` (demo-server ghi tệp mẫu), không bao giờ đọc `backend/logs` thật.
+- **Tab Hệ thống** là bộ đệm vòng 2000 dòng trong tiến trình: `console.log/info/debug` (info), `warn`, `error` được bọc (vẫn in ra terminal và `backend.log` như cũ), redact khi ghi. Voice bridge in qua `Local voice: ...`. Mỗi 60 s đọc `/api/tags`, `/health` (không suy luận) và ghi một dòng khi Ollama, bridge hoặc TTS đổi trạng thái (`AIOT_LOG_STATUS=false` để tắt).
+- **Live:** dòng mới → `{ type: 'event', event: { type: 'log.line', deviceId: null, refId: 'actions'|'device'|'system' } }`, mỗi tab tối đa một lần mỗi 1,5 s, không kèm nội dung. Màn đang "Theo dõi trực tiếp" gọi `GET /api/logs?...&newer=<followCursor>` khi nhận sự kiện của tab đang mở; sau `live.onReset` thì tải lại trang đầu.
+- **Bảng mới:** `web_device_events` (migration `0100_device_events`): kết nối/mất kết nối/ACK timeout; xóa dòng cũ hơn 90 ngày khi khởi động. `AuthService.onAudit(listener)` gọi sau mỗi lần ghi audit.
 
 ## Trang và `/app/`
 
