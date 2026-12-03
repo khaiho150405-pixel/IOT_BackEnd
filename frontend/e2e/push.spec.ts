@@ -97,7 +97,10 @@ test.describe('Web Push', () => {
       expect(String(sent!.headers.authorization)).toMatch(new RegExp(`^vapid t=[\\w-]+\\.[\\w-]+\\.[\\w-]+, k=${publicKey}$`));
       const message = JSON.parse(phone.decrypt(sent!.body));
       expect(message.title).toBe('Có cảnh báo phòng');
-      expect(JSON.stringify(message)).not.toContain('36');
+      // The tag is a random UUID (it may contain "36" by chance); the reading must not be in what the phone shows.
+      const { tag, ...shown } = message as Record<string, unknown>;
+      expect(tag).toMatch(/^alert-[0-9a-f-]+$/);
+      expect(JSON.stringify(shown)).not.toContain('36');
       await page.reload();
       await expect(page.getByTestId('push-since')).toContainText('gửi được gần nhất');
     } finally {
