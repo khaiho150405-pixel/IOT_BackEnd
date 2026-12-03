@@ -75,7 +75,32 @@ function checkPort(port, host) {
   });
 }
 
-/** The demo folder: database and keys in data/, timers in .cache/, sample music. */
+/**
+ * Sample files of the Nhật ký screen (tab Hệ thống, "Tệp log"): the demo reads only .demo/logs,
+ * never the real backend/logs. Times are relative to the start so the files always look recent.
+ */
+function demoLogFiles(now = Date.now()) {
+  const at = minutes => new Date(now - minutes * 60_000).toISOString();
+  return {
+    'voice-bridge.log': [
+      `${at(240)} INFO  bridge: starting (asr=whisper, tts=edge-tts, device=cpu)`,
+      `${at(239)} INFO  asr: model loaded in 18.4 s`,
+      `${at(180)} WARNING tts: edge-tts answered in 4.2 s (slow network)`,
+      `${at(95)} INFO  asr: "bật đèn giúp mình" (1.3 s)`,
+      `${at(60)} ERROR tts: edge-tts unreachable, using the prepared voice`,
+      `${at(12)} INFO  bridge: restarted after exit code 1`,
+    ].join('\n') + '\n',
+    'backend-truoc.log': [
+      `${at(1500)} [AIoT] Server is listening at http://0.0.0.0:3200 (WEB_APP_ROOT=app)`,
+      `${at(1499)} [Ollama] Sẵn sàng (qwen2.5:3b)`,
+      `${at(1300)} WARN Heartbeat timeout for ${DEMO_DEVICE_ID}: no pong/message in 15 s`,
+      `${at(1299)} Device hello accepted: ${DEMO_DEVICE_ID}`,
+      `${at(1100)} ERROR History write failed; response still delivered`,
+    ].join('\n') + '\n',
+  };
+}
+
+/** The demo folder: database and keys in data/, timers in .cache/, sample music and log files. */
 function prepareFolder(dataDir, reset) {
   const pidFile = join(dataDir, 'demo.pid');
   if (existsSync(pidFile)) {
@@ -83,7 +108,8 @@ function prepareFolder(dataDir, reset) {
     if (pid && pid !== process.pid && alive(pid)) throw new DemoError(`Một demo khác đang dùng ${dataDir} (tiến trình ${pid}). Tắt nó trước (Ctrl+C trong cửa sổ đó).`);
   }
   if (reset) for (const sub of ['data', '.cache', 'appdata']) rmSync(join(dataDir, sub), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  for (const sub of ['data', '.cache', 'music', 'appdata']) mkdirSync(join(dataDir, sub), { recursive: true });
+  for (const sub of ['data', '.cache', 'music', 'appdata', 'logs']) mkdirSync(join(dataDir, sub), { recursive: true });
+  for (const [name, text] of Object.entries(demoLogFiles())) writeFileSync(join(dataDir, 'logs', name), text);
   writeFileSync(pidFile, String(process.pid));
   writeFileSync(join(dataDir, 'empty.env'), '');
   writeFileSync(join(dataDir, 'music', 'catalog.json'), JSON.stringify(MUSIC.map(({ id, title, file }) => ({ id, title, file })), null, 2));
@@ -136,6 +162,8 @@ export async function startDemo(options = {}) {
     AUTH_DB_FILE: join(dataDir, 'data', 'aiot.sqlite'), OWNER_USERNAME: DEMO_ACCOUNT.username, OWNER_PASSWORD: DEMO_ACCOUNT.password,
     DEVICE_TOKEN: deviceToken, AI_PROVIDER: 'ollama', OLLAMA_URL: ollama.url, LOCAL_VOICE_BRIDGE_URL: bridge.url,
     LOCAL_ASR_ENGINE: 'whisper', LOCALAPPDATA: join(dataDir, 'appdata'),
+    // Nhật ký: log files of the demo only (src/web/logs also forces .demo/logs in demo mode).
+    AIOT_LOG_DIR: join(dataDir, 'logs'),
     // A humid room (see the simulator below) opens a real "Độ ẩm cao" alert after 15 s.
     ALERT_HOLD_S: '15',
   };

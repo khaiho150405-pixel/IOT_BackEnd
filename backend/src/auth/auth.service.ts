@@ -456,6 +456,13 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
 
   // ---------------------------------------------------------------- audit
 
+  private auditListeners = new Set<(entry: AuditInput) => void>();
+  /** Called after each audit entry is written (Nhật ký: live notice, ACK timeouts of the device tab). */
+  onAudit(listener: (entry: AuditInput) => void): () => void {
+    this.auditListeners.add(listener);
+    return () => { this.auditListeners.delete(listener); };
+  }
+
   async audit(entry: AuditInput) {
     try {
       await this.ready();
@@ -467,6 +474,9 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       });
     } catch (error) {
       console.warn(`[Auth] Audit write failed: ${(error as Error).message}`);
+    }
+    for (const listener of this.auditListeners) {
+      try { listener(entry); } catch (error) { console.warn(`[Auth] audit listener failed: ${(error as Error).message}`); }
     }
   }
   async listAudit(_user: AuthUser, limit = 100): Promise<AuditLog[]> {

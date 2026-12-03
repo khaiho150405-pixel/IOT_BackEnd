@@ -3,9 +3,9 @@ import { randomBytes } from 'node:crypto';
 import { WebClock } from '../clock';
 
 export type LiveEventType = 'conversation.created' | 'schedule.changed' | 'schedule.ran' |
-  'alert.opened' | 'alert.closed' | 'rule.ran' | 'settings.changed';
+  'alert.opened' | 'alert.closed' | 'rule.ran' | 'settings.changed' | 'log.line';
 export const LIVE_EVENT_TYPES: readonly LiveEventType[] = ['conversation.created', 'schedule.changed', 'schedule.ran',
-  'alert.opened', 'alert.closed', 'rule.ran', 'settings.changed'];
+  'alert.opened', 'alert.closed', 'rule.ran', 'settings.changed', 'log.line'];
 
 /** Small notice on the owner channel; the client reads the details through the API. */
 export interface LiveEvent {

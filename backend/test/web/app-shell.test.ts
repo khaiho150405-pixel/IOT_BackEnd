@@ -68,5 +68,5 @@ test('WEB_APP_ROOT accepts app (default) or legacy; the e2e clock module exists 
   assert.throws(() => webAppRoot('new'), /legacy or app/);
   assert.equal(webModules({}).includes(WebTestingModule), false);
   assert.equal(webModules({ AIOT_E2E: '1' }).includes(WebTestingModule), true);
-  assert.equal(FEATURE_MODULES.length, 12, 'stub module for every feature package, plus DemoModule (npm run demo)');
+  assert.equal(FEATURE_MODULES.length, 13, 'stub module for every feature package, plus DemoModule (npm run demo) and LogsModule (LG)');
 });

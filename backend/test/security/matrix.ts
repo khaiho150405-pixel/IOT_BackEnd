@@ -117,6 +117,11 @@ export const MATRIX: MatrixRow[] = [
   { route: 'POST /api/rooms', access: 'device:manage', body: { name: '' }, expect: gated(400) },
   { route: 'DELETE /api/rooms/:id', access: 'device:manage', expect: gated(200) },
   { route: 'GET /api/audit', access: 'audit:view', expect: gated(200) },
+  // Nhật ký (LG): owner only; visitors (khách) and revoked tokens 401. Unknown file = 404 after the gate.
+  { route: 'GET /api/logs', access: 'audit:view', path: '/api/logs?tab=actions&limit=5', expect: gated(200) },
+  { route: 'GET /api/logs.csv', access: 'audit:view', path: '/api/logs.csv?tab=system', expect: gated(200) },
+  { route: 'GET /api/logs/meta', access: 'audit:view', expect: gated(200) },
+  { route: 'GET /api/logs/files/:name', access: 'audit:view', path: '/api/logs/files/khong-co.log', expect: gated(404) },
 ];
 
 /** WebSocket channels × persona (asserted in matrix.test.ts). */
