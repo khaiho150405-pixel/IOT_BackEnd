@@ -64,6 +64,7 @@ test.describe('Hệ thống', () => {
     await openSystem(page);
     await expect(page.getByTestId('svc-ollama')).toHaveAttribute('data-state', 'ok');
     await expect(page.getByTestId('svc-ollama')).toContainText('Trực tuyến');
+    await expect(page.getByTestId('svc-ollama')).toContainText('Mô hình');
     await expect(page.getByTestId('svc-bridge')).toHaveAttribute('data-state', 'ok');
     // e2e không có khóa Gemini: nói rõ, và lượt kế tiếp vẫn dùng Qwen.
     await expect(page.getByTestId('svc-gemini')).toHaveAttribute('data-state', 'missing_key');

@@ -8,7 +8,7 @@ import { Alert, AlertDescription, AlertTitle } from '../../components/ui/alert';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { ScreenState, StatusBadge, formatDateTime, formatTime } from '../../ui';
 import { SettingsCard } from './SettingsCard';
-import { effectiveLabel, formatBytes, formatMiB, formatMs, formatPercent, providerLabel, serviceBadge, serviceReason, stageText } from './format';
+import { effectiveLabel, formatBytes, formatMiB, formatMs, formatPercent, providerLabel, serviceBadge, stageText, systemMessage } from './format';
 import type { SettingsView, SystemMetrics } from './types';
 
 /** Màn Hệ thống đọc lại số đo mỗi chừng này (probe phía máy chủ có cache ~5 giây). */
@@ -21,7 +21,7 @@ const asApiError = (error: unknown) => (error instanceof ApiError ? error : new 
 function ServiceCard({ id, name, icon: Icon, state, message, checkedAt, latencyMs, model }: {
   id: string; name: string; icon: LucideIcon; state: string; message: string; checkedAt?: string; latencyMs?: number | null; model?: string;
 }) {
-  const badge = serviceBadge(state);
+  const badge = id === 'gemini' && state === 'ok' ? { kind: 'confirmed', label: 'Đã cấu hình' } as const : serviceBadge(state);
   return (
     <li className="min-w-0" data-testid={`svc-${id}`} data-state={state}>
       <Card className="h-full gap-3">
@@ -33,10 +33,10 @@ function ServiceCard({ id, name, icon: Icon, state, message, checkedAt, latencyM
             </CardTitle>
             <StatusBadge {...badge} />
           </div>
-          {model && <CardDescription>{model}</CardDescription>}
+          {model && !message.includes(model) && <CardDescription>{model}</CardDescription>}
         </CardHeader>
         <CardContent className="grid gap-2 text-sm">
-          <p>{serviceReason(message)}</p>
+          <p>{systemMessage(message)}</p>
           {checkedAt && (
             <p className="text-muted-foreground tabular-nums">
               Kiểm lúc <time dateTime={checkedAt}>{formatTime(checkedAt)}</time>
@@ -65,7 +65,7 @@ function Services({ metrics }: { metrics: SystemMetrics }) {
       <Alert role="note" variant={effective.reason ? 'warning' : 'default'} data-testid="sys-effective" data-provider={effective.provider}>
         <CircuitBoard aria-hidden="true" />
         <AlertTitle>Lượt kế tiếp dùng {effectiveLabel(effective)}</AlertTitle>
-        {effective.reason && <AlertDescription>{serviceReason(effective.reason)}</AlertDescription>}
+        {effective.reason && <AlertDescription>{systemMessage(effective.reason)}</AlertDescription>}
       </Alert>
     </section>
   );
@@ -132,7 +132,7 @@ function Machine({ metrics }: { metrics: SystemMetrics }) {
                 </li>
               ))}
             </ul>
-          ) : <p className="text-muted-foreground">{gpu.reason}</p>}
+          ) : gpu.reason && <p className="text-muted-foreground">{systemMessage(gpu.reason)}</p>}
         </MetricCard>
       </div>
       <p className="text-sm text-muted-foreground tabular-nums" data-testid="metrics-at">

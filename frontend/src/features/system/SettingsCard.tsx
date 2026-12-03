@@ -12,7 +12,7 @@ import { NativeSelect } from '../../components/ui/native-select';
 import { Switch } from '../../components/ui/switch';
 import { StatusBadge, formatDateTime } from '../../ui';
 import type { Draft } from './format';
-import { PROVIDER_LABELS, confidenceText, effectiveLabel, fallbackLabel, fromDraft, sameValues, serviceReason, toDraft, voiceLabel } from './format';
+import { PROVIDER_LABELS, confidenceText, effectiveLabel, fallbackLabel, fromDraft, sameValues, systemMessage, toDraft, voiceLabel } from './format';
 import type { Effective, ProviderChoice, SettingsView } from './types';
 
 /** Giá trị máy chủ đang dùng cho lượt kế tiếp (sau khi lưu, đọc lại từ phản hồi của máy chủ). */
@@ -41,7 +41,7 @@ function EffectiveValues({ view, live }: { view: SettingsView; live?: LiveStatus
       {effective.reason && (
         <Alert role="note" variant="warning" data-testid="settings-reason">
           <CircleAlert aria-hidden="true" />
-          <AlertDescription>{serviceReason(effective.reason)}</AlertDescription>
+          <AlertDescription>{systemMessage(effective.reason)}</AlertDescription>
         </Alert>
       )}
       {effective.gemini.reason && effective.gemini.reason !== effective.reason && (

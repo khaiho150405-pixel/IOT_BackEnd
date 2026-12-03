@@ -18,7 +18,13 @@ export const formatMiB = (mib: number | null) => (mib === null ? '—' : `${numb
 /** "850 ms", "1,2 s". */
 export const formatMs = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : `${number(ms / 1000, 1)} s`);
 
-export const stageText = (stage: StageValue) => (stage.ms !== null ? formatMs(stage.ms) : stage.note ?? 'Chưa đo');
+export const systemMessage = (message: string) => message
+  .replace(/^Model /, 'Mô hình ')
+  .replace('chưa có model ', 'chưa có mô hình ')
+  .replace('chưa cài driver', 'chưa cài trình điều khiển')
+  .replace('luật trong code', 'luật xử lý lệnh cơ bản');
+
+export const stageText = (stage: StageValue) => (stage.ms !== null ? formatMs(stage.ms) : systemMessage(stage.note ?? 'Chưa đo'));
 
 /** Trạng thái dịch vụ → huy hiệu (biểu tượng kèm chữ, không chỉ màu). */
 export function serviceBadge(state: string): { kind: StatusKind; label: string } {
@@ -36,8 +42,6 @@ export const PROVIDER_LABELS: Record<ProviderChoice, string> = { qwen: 'Qwen tr�
 const RULES_LABEL = 'Luật xử lý lệnh cơ bản';
 
 export const effectiveLabel = (effective: Effective) => effective.provider === 'rules' ? RULES_LABEL : effective.label;
-
-export const serviceReason = (reason: string) => reason.replace('chưa có model ', 'chưa có mô hình ');
 
 export function fallbackLabel(provider: ProviderChoice): string {
   return provider === 'qwen' ?
