@@ -4,7 +4,7 @@ Bằng chứng cho từng ca SPEC 8, Mức 1 và Mức 2. Phần không tự đ�
 
 Mọi kiểm thử tự động chạy trên laptop phát triển với backend giả lập (`backend/scripts/e2e-server.mjs`: cổng ngẫu nhiên, ESP32 giả lập theo đúng giao thức firmware, Ollama và voice bridge giả). Không có board, điện thoại, model hay tunnel thật.
 
-## UI mới v2: `npm run check:full` (2026-12-03), ĐỎ vì một lỗi mã ở Nhật ký (LG)
+## UI mới v2: `npm run check:full` (2026-12-03): lần trọn bộ ĐỎ vì một lỗi mã ở Nhật ký (LG), đã sửa và chạy lại phần liên quan: XANH
 
 `feature/web-app` = 7798074 (UI-A, B1, B1b, B2, B3, B4, LG), kiểm trên nhánh `web/final`. Một lần chạy trọn bộ, không bị ngắt vì RAM, máy không có worker khác, dưới khóa `.e2e.lock`, Playwright một worker, Chromium 159.0.8154.6. Bắt đầu 15:04:11, xong 15:30:16 (giờ Việt Nam; 26 phút 5 giây).
 
@@ -24,9 +24,22 @@ Theo kích thước: 360: 59 đạt, 15 bỏ qua, 2 hỏng; 390: 74 đạt, 2 h�
 1. **`room.spec.ts` "khởi động lại thật đổi lý do và lần khởi động…": lỗi test, đã sửa.** `sim.reset` giữ lý do khởi động lần trước; `logs.spec.ts` (chạy trước) đã khởi động lại ESP32 giả với lý do 9 (brownout), nên bước chờ "brownout" qua ngay trước khi lần khởi động lại của chính ca này tới, và giờ khởi động được ghi là giờ cũ (15:14 so với 15:15). Sửa (4 dòng): khởi động lại với lý do 1 và chờ hết "brownout" trước, rồi mới khởi động lại với lý do 9.
 2. **`logs.spec.ts` "chủ: ba tab có dòng, lọc…, tìm…": một lỗi test (đã sửa) và một LỖI MÃ (chưa sửa, báo Dev).**
    - Lỗi test (3 dòng): tìm "tắt đèn" khớp cả phần chi tiết (backend tìm trong message, detail, actor, action, ...), nên dòng "Gửi câu cho trợ lý" có câu "tắt đèn" (do `control.spec.ts` gõ, chạy trước) hợp lệ nhưng test chỉ đọc dòng tiêu đề. Sửa: kiểm cả nội dung dòng (gồm "Chi tiết").
-   - **Lỗi mã (gói LG), `backend/src/web/logs/sources.ts` `lowerFunction()`:** hàm SQLite `aiot_lower` được đăng ký một lần cho mỗi kết nối sql.js và ghi nhớ bằng `WeakSet`, nhưng `Database.export()` của sql.js (TypeORM `autoSave` gọi sau mỗi lần ghi) đóng rồi mở lại cơ sở dữ liệu nên mất hàm tự định nghĩa. Từ lần ghi đầu tiên sau khi đăng ký, mọi lần tìm theo chữ (`q`) ở tab Thao tác/Thiết bị trả 500 cho tới khi khởi động lại backend; unit test dùng DB trong bộ nhớ (không `export`) nên không thấy. Log backend e2e: `[Web] Unhandled error: QueryFailedError: no such function: aiot_lower … at readSource (src/web/logs/sources.ts:221)`; màn hình: "Không tải được nhật ký · Internal server error". Tái hiện riêng: `new SQL.Database()`, `create_function('aiot_lower', …)`, `export()`, rồi `SELECT aiot_lower('x')` → "no such function". Hướng sửa gợi ý: đăng ký lại hàm trước mỗi truy vấn tìm (bỏ bộ nhớ `WeakSet`, `create_function` rẻ), hoặc đăng ký lại sau mỗi lần lưu; thêm unit test có `export()` giữa hai lần tìm.
+   - **Lỗi mã (gói LG), đã sửa, `backend/src/web/logs/sources.ts` `lowerFunction()`:** hàm SQLite `aiot_lower` được đăng ký một lần cho mỗi kết nối sql.js và ghi nhớ bằng `WeakSet`, nhưng `Database.export()` của sql.js (TypeORM `autoSave` gọi sau mỗi lần ghi) đóng rồi mở lại cơ sở dữ liệu nên mất hàm tự định nghĩa. Từ lần ghi đầu tiên sau khi đăng ký, mọi lần tìm theo chữ (`q`) ở tab Thao tác/Thiết bị trả 500 cho tới khi khởi động lại backend; unit test dùng DB trong bộ nhớ (không `export`) nên không thấy. Log backend e2e: `[Web] Unhandled error: QueryFailedError: no such function: aiot_lower … at readSource (src/web/logs/sources.ts:221)`; màn hình: "Không tải được nhật ký · Internal server error". Tái hiện riêng: `new SQL.Database()`, `create_function('aiot_lower', …)`, `export()`, rồi `SELECT aiot_lower('x')` → "no such function". Hướng sửa gợi ý: đăng ký lại hàm trước mỗi truy vấn tìm (bỏ bộ nhớ `WeakSet`, `create_function` rẻ), hoặc đăng ký lại sau mỗi lần lưu; thêm unit test có `export()` giữa hai lần tìm.
 
-**Chạy lại sau khi sửa hai lỗi test** (`control.spec.ts` + `logs.spec.ts` + `room.spec.ts`, đúng thứ tự như lượt đầy đủ, 360/390/1440, 3,5 phút): 57 đạt, 10 bỏ qua có chủ ý, 2 hỏng. `room.spec.ts` đạt ở cả ba kích thước; `logs.spec.ts` đạt ở 360 và hỏng ở 390, 1440 đúng do lỗi mã trên (tìm "tắt đèn" trả 500). Cần Dev sửa `lowerFunction()` rồi chạy lại `logs.spec.ts` ở ba kích thước.
+**Chạy lại sau khi sửa hai lỗi test** (`control.spec.ts` + `logs.spec.ts` + `room.spec.ts`, đúng thứ tự như lượt đầy đủ, 360/390/1440, 3,5 phút): 57 đạt, 10 bỏ qua có chủ ý, 2 hỏng. `room.spec.ts` đạt ở cả ba kích thước; `logs.spec.ts` đạt ở 360 và hỏng ở 390, 1440 đúng do lỗi mã trên (tìm "tắt đèn" trả 500). 
+
+**Sửa lỗi mã Nhật ký** (theo điều phối, trên `web/final`): `lowerFunction()` không còn nhớ "đã đăng ký" bằng `WeakSet`; `aiot_lower` được đăng ký lại (`create_function` thay hàm cũ, không rò) trước mỗi truy vấn tìm theo chữ, và nếu một lần ghi của yêu cầu khác (`autoSave` → `export()`) chen vào giữa lúc đăng ký và lúc chạy SQL thì truy vấn được chạy lại đúng một lần sau khi đăng ký lại (chỉ với lỗi "no such function: aiot_lower"). Unit mới `backend/test/web/logs.test.ts` "search keeps working after sql.js export()": DB sql.js thật, tìm "mưa phùn" khớp "TRỜI MƯA PHÙN" (chữ hoa có dấu), `export()`, tìm lại vẫn ra (trước khi sửa: "no such function: aiot_lower").
+
+**Chạy lại sau khi sửa (2026-12-03):**
+
+| Bước | Kết quả |
+|---|---|
+| typecheck backend, lint backend | Xanh |
+| unit backend | 232/232 (thêm 1) |
+| e2e `logs.spec.ts` 360/390/1440 | 9/9 đạt (53,8 s) |
+| e2e `control.spec.ts` + `logs.spec.ts` + `room.spec.ts` ở 390 (đúng thứ tự như lượt trọn bộ) | 23/23 đạt (1,2 phút) |
+
+Các spec khác không đổi so với lượt trọn bộ ở trên (đã đạt ở cả ba kích thước). Dev chạy bước kiểm cuối nhẹ sau khi gộp.
 
 Spec và test mới từ lần nghiệm thu trước (gói QA, f3949e0): e2e `layout.spec.ts` (UI-A: banner, cuộn dọc, topbar, card đăng nhập, icon, chữ), `logs.spec.ts` (LG: Nhật ký, khách 401, thành viên 403, chủ đủ ba tab), `demo.spec.ts` (HD); mở rộng `room.spec.ts` (B1, B1b: KPI, Bento 1280, khoảng trống Đèn/Nhạc), `push.spec.ts`, `schedules.spec.ts`, `conversations.spec.ts`, `environment.spec.ts`, `rules.spec.ts`, `system.spec.ts`, `alerts.spec.ts`, `smoke.spec.ts`, `support/layout.ts` (đích chạm 44 px điện thoại, 32 px máy tính). Unit: backend `logs.test.ts`, `demo.test.ts`, `build-if-stale.test.ts`; frontend `nav.test.ts`, `ConnBanner.test.tsx`, `logs.test.tsx`, `demo.test.tsx`.
 

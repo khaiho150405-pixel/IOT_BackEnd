@@ -204,6 +204,22 @@ async function boot(t: test.TestContext) {
 
 const page = (logs: LogsService, raw: Record<string, unknown>) => logs.list(parseLogQuery(raw));
 
+test('search keeps working after sql.js export() (autoSave after each write drops user functions such as aiot_lower)', async t => {
+  clean(t);
+  const { db, logs } = await boot(t);
+  await db.getRepository('AuditLog').insert([
+    { id: 'u1', at: new Date(T0), userId: null, username: 'chu', source: 'web', action: 'chat', deviceId: 'esp-1', detail: 'TRỜI MƯA PHÙN', result: 'ok', ip: '' },
+  ]);
+  const search = async () => (await page(logs, { tab: 'actions', q: 'mưa phùn' })).items.map(i => i.id);
+  assert.deepEqual(await search(), ['audit:u1'], 'Unicode-aware lower() (SQLite LOWER only folds ASCII)');
+  // What TypeORM's sql.js autoSave does after every write on a file database.
+  (db.driver as unknown as { databaseConnection: { export(): Uint8Array } }).databaseConnection.export();
+  assert.deepEqual(await search(), ['audit:u1'], 'no "no such function: aiot_lower" after export()');
+  (db.driver as unknown as { databaseConnection: { export(): Uint8Array } }).databaseConnection.export();
+  assert.deepEqual((await page(logs, { tab: 'device', q: 'mưa phùn' })).items, []);
+  assert.deepEqual(await search(), ['audit:u1']);
+});
+
 test('actions tab: audit, schedule runs, rule runs and alerts merged newest first; cursor pages cover everything once', async t => {
   clean(t);
   const { db, logs } = await boot(t);

@@ -179,20 +179,21 @@ export interface SourcePage {
   more: boolean;
 }
 
-const withLower = new WeakSet<object>();
+const LOWER = 'aiot_lower';
+const unicodeLower = (value: unknown) => typeof value === 'string' ? value.toLowerCase() : value;
+
 /**
  * SQLite's LOWER() only folds ASCII ("Độ ẩm" stays "Độ"): on sql.js a Unicode-aware aiot_lower()
- * is registered on the connection once; PostgreSQL's LOWER() already folds Unicode.
+ * is registered on the connection; PostgreSQL's LOWER() already folds Unicode. sql.js drops user
+ * functions on every export(), which TypeORM's autoSave runs after each write on a file database,
+ * so the function is registered again before every search query (create_function replaces it).
  */
 function lowerFunction(db: DataSource): string {
   if (db.options.type === 'postgres') return 'LOWER';
   const connection = (db.driver as any).databaseConnection;
   if (!connection || typeof connection.create_function !== 'function') return 'LOWER';
-  if (!withLower.has(connection)) {
-    connection.create_function('aiot_lower', (value: unknown) => typeof value === 'string' ? value.toLowerCase() : value);
-    withLower.add(connection);
-  }
-  return 'aiot_lower';
+  connection.create_function(LOWER, unicodeLower);
+  return LOWER;
 }
 
 /** Rows of one source as items (redacted), plus whether the table has more beyond them. */
@@ -203,11 +204,12 @@ export async function readSource(db: DataSource, source: Source, filter: LogFilt
   source.where(b, filter);
   if (filter.deviceId) b.andWhere('r.deviceId = :deviceId', { deviceId: filter.deviceId });
   const needle = filter.q?.toLowerCase();
+  let lower: string | undefined;
   // A word of the built message ("lịch", "mất kết nối") may match any row: then only the check after redaction filters.
   if (needle && !source.texts.some(text => text.toLowerCase().includes(needle))) {
     const pattern = `%${needle.replace(/[\\%_]/g, char => `\\${char}`)}%`;
     const extra = source.qExtra?.(needle);
-    const lower = lowerFunction(db);
+    lower = lowerFunction(db);
     b.andWhere(new Brackets(w => {
       for (const column of source.qColumns) w.orWhere(`${lower}(${column}) LIKE :pattern ESCAPE '\\'`, { pattern });
       if (extra) w.orWhere(extra.sql, extra.params);
@@ -218,7 +220,16 @@ export async function readSource(db: DataSource, source: Source, filter: LogFilt
   if (filter.before) applyKey(b, source, at, filter.before, 'before');
   if (filter.newer) applyKey(b, source, at, filter.newer, 'after');
   const order = filter.newer ? 'ASC' : 'DESC';
-  const rows = await b.orderBy(`r.${source.at}`, order).addOrderBy('r.id', order).limit(take + 1).getMany();
+  const query = () => b.orderBy(`r.${source.at}`, order).addOrderBy('r.id', order).limit(take + 1).getMany();
+  let rows;
+  try {
+    rows = await query();
+  } catch (error) {
+    // Another request's write (autoSave → export) may land between registering and running: once more.
+    if (lower !== LOWER || !String((error as Error)?.message).includes(`no such function: ${LOWER}`)) throw error;
+    lowerFunction(db);
+    rows = await query();
+  }
   const mapped = rows.slice(0, take).map(row => source.map(row));
   // Search runs on what the owner sees: a secret matched in the raw text must not reveal itself.
   const items = mapped.map(i => redactFields(i as unknown as Record<string, unknown>) as unknown as LogItem).filter(i => matchesText(i, filter.q));
