@@ -52,4 +52,4 @@ Chi tiết: `docs/web/ACCEPTANCE.md` mục "UI mới v2, nghiệm thu cuối (g�
 
 ## Sửa ngoài vùng
 
-Không có (chỉ `backend/src/web/logs/**`, `backend/test/web/logs.test.ts`, `frontend/src/features/logs/**`, `frontend/e2e/logs.spec.ts`, tài liệu). `docs/web/CONTRACTS.md` (mục CSV Nhật ký) chưa ghi "noi_dung/chi_tiet tiếng Việt, mã lạ 'Khác: <mã>'": ngoài vùng được đụng, đề nghị Dev thêm.
+Không có (chỉ `backend/src/web/logs/**`, `backend/test/web/logs.test.ts`, `frontend/src/features/logs/**`, `frontend/e2e/logs.spec.ts`, tài liệu). `docs/web/CONTRACTS.md` mục CSV Nhật ký: đã bổ sung (được điều phối cho phép sau nghiệm thu): cột `hanh_dong` giữ mã gốc, `noi_dung`/`chi_tiet` tiếng Việt, mã lạ `Khác: <mã>`, Việt hoá lúc đọc (DB giữ chuỗi gốc), bảng nhãn dùng chung `backend/src/web/logs/labels.ts` và bản riêng `frontend/src/features/logs/labels.ts` có unit đối chiếu.
