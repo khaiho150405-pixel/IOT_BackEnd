@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { ComponentProps } from 'react';
+import { AudioLines, Check, CircleAlert, CircuitBoard, Cloud, Cpu, MemoryStick, Server } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { ApiError } from '../../api/errors';
 import { useHttp, useServices } from '../../api/services';
+import { Alert, AlertDescription, AlertTitle } from '../../components/ui/alert';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
 import { ScreenState, StatusBadge, formatDateTime, formatTime } from '../../ui';
 import { SettingsCard } from './SettingsCard';
-import { formatBytes, formatMiB, formatMs, formatPercent, providerLabel, serviceBadge, stageText } from './format';
+import { effectiveLabel, formatBytes, formatMiB, formatMs, formatPercent, providerLabel, serviceBadge, serviceReason, stageText } from './format';
 import type { SettingsView, SystemMetrics } from './types';
-import './system.css';
 
 /** Màn Hệ thống đọc lại số đo mỗi chừng này (probe phía máy chủ có cache ~5 giây). */
 export const POLL_MS = 5000;
@@ -14,19 +18,33 @@ type Load<T> = { kind: 'loading' } | { kind: 'error'; error: ApiError } | { kind
 
 const asApiError = (error: unknown) => (error instanceof ApiError ? error : new ApiError('UNKNOWN', String(error)));
 
-function ServiceRow({ id, name, state, message, checkedAt, latencyMs, extra }: {
-  id: string; name: string; state: string; message: string; checkedAt?: string; latencyMs?: number | null; extra?: string;
+function ServiceCard({ id, name, icon: Icon, state, message, checkedAt, latencyMs, model }: {
+  id: string; name: string; icon: LucideIcon; state: string; message: string; checkedAt?: string; latencyMs?: number | null; model?: string;
 }) {
   const badge = serviceBadge(state);
   return (
-    <li className="sys-service" data-testid={`svc-${id}`} data-state={state}>
-      <div className="sys-service-head">
-        <strong>{name}</strong>
-        <StatusBadge kind={badge.kind} label={badge.label} />
-      </div>
-      <p>{message}</p>
-      {extra && <p className="muted">{extra}</p>}
-      {checkedAt && <p className="muted">Kiểm lúc {formatTime(checkedAt)}{latencyMs != null ? ` · trả lời sau ${formatMs(latencyMs)}` : ''}</p>}
+    <li className="min-w-0" data-testid={`svc-${id}`} data-state={state}>
+      <Card className="h-full gap-3">
+        <CardHeader>
+          <div className="flex flex-wrap items-center gap-2">
+            <CardTitle className="flex min-w-0 items-center gap-2">
+              <Icon aria-hidden="true" className="size-[18px] shrink-0 text-muted-foreground" strokeWidth={1.75} />
+              <h4>{name}</h4>
+            </CardTitle>
+            <StatusBadge {...badge} />
+          </div>
+          {model && <CardDescription>{model}</CardDescription>}
+        </CardHeader>
+        <CardContent className="grid gap-2 text-sm">
+          <p>{serviceReason(message)}</p>
+          {checkedAt && (
+            <p className="text-muted-foreground tabular-nums">
+              Kiểm lúc <time dateTime={checkedAt}>{formatTime(checkedAt)}</time>
+              {latencyMs != null ? ` · trả lời sau ${formatMs(latencyMs)}` : ''}
+            </p>
+          )}
+        </CardContent>
+      </Card>
     </li>
   );
 }
@@ -35,21 +53,40 @@ function Services({ metrics }: { metrics: SystemMetrics }) {
   const { ollama, bridge, gemini } = metrics.services;
   const effective = metrics.assistant.effective;
   return (
-    <section className="card stack" aria-labelledby="sys-services-title">
+    <section className="grid gap-3" aria-labelledby="sys-services-title">
       <h3 id="sys-services-title">Dịch vụ AI</h3>
-      <ul className="sys-services">
-        <ServiceRow id="ollama" name={`Ollama · ${ollama.model}`} state={ollama.state} message={ollama.message}
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" role="list">
+        <ServiceCard id="ollama" name="Ollama" icon={Server} model={ollama.model} state={ollama.state} message={ollama.message}
           checkedAt={ollama.checkedAt} latencyMs={ollama.latencyMs} />
-        <ServiceRow id="bridge" name="Cầu nối giọng nói (nhận dạng và đọc)" state={bridge.state} message={bridge.message}
+        <ServiceCard id="bridge" name="Cầu nối giọng nói" icon={AudioLines} state={bridge.state} message={bridge.message}
           checkedAt={bridge.checkedAt} latencyMs={bridge.latencyMs} />
-        <ServiceRow id="gemini" name="Gemini (đám mây)" state={gemini.state} message={gemini.message}
-          extra={gemini.inUse ? 'Lượt kế tiếp dùng Gemini.' : 'Lượt kế tiếp không gửi gì sang Gemini.'} />
+        <ServiceCard id="gemini" name="Gemini" icon={Cloud} state={gemini.state} message={gemini.message} />
       </ul>
-      <div className="sys-now" data-testid="sys-effective" data-provider={effective.provider}>
-        <p>Lượt kế tiếp dùng: <strong>{effective.label}</strong></p>
-        {effective.reason && <p className="sys-reason"><span aria-hidden="true">! </span>{effective.reason}</p>}
-      </div>
+      <Alert role="note" variant={effective.reason ? 'warning' : 'default'} data-testid="sys-effective" data-provider={effective.provider}>
+        <CircuitBoard aria-hidden="true" />
+        <AlertTitle>Lượt kế tiếp dùng {effectiveLabel(effective)}</AlertTitle>
+        {effective.reason && <AlertDescription>{serviceReason(effective.reason)}</AlertDescription>}
+      </Alert>
     </section>
+  );
+}
+
+function MetricCard({ title, icon: Icon, available, children, ...props }: ComponentProps<typeof Card> & {
+  title: string; icon: LucideIcon; available: boolean;
+}) {
+  return (
+    <Card className="min-w-0 gap-3" {...props}>
+      <CardHeader>
+        <div className="flex flex-wrap items-center gap-2">
+          <CardTitle className="flex items-center gap-2">
+            <Icon aria-hidden="true" className="size-[18px] text-muted-foreground" strokeWidth={1.75} />
+            <h4>{title}</h4>
+          </CardTitle>
+          <StatusBadge kind={available ? 'confirmed' : 'unknown'} label={available ? 'Có số liệu' : 'Không có số liệu'} />
+        </div>
+      </CardHeader>
+      <CardContent className="grid gap-2 text-sm tabular-nums">{children}</CardContent>
+    </Card>
   );
 }
 
@@ -57,29 +94,50 @@ function Machine({ metrics }: { metrics: SystemMetrics }) {
   const { machine, process } = metrics.host;
   const { gpu } = metrics;
   return (
-    <section className="card stack" aria-labelledby="sys-machine-title">
+    <section className="grid gap-3" aria-labelledby="sys-machine-title">
       <h3 id="sys-machine-title">Máy chủ</h3>
-      <dl className="sys-numbers">
-        <div><dt>CPU cả máy</dt><dd data-testid="cpu-machine">{formatPercent(machine.cpuPercent)}</dd><dd className="muted">{machine.cores} lõi</dd></div>
-        <div><dt>RAM cả máy</dt><dd data-testid="ram-machine">{formatBytes(machine.memoryUsedBytes)} / {formatBytes(machine.memoryTotalBytes)}</dd>
-          <dd className="muted">{formatPercent(machine.memoryPercent)} đang dùng</dd></div>
-        <div><dt>CPU tiến trình backend</dt><dd data-testid="cpu-process">{formatPercent(process.cpuPercent)}</dd><dd className="muted">tính trên mọi lõi</dd></div>
-        <div><dt>RAM tiến trình backend</dt><dd data-testid="ram-process">{formatBytes(process.rssBytes)}</dd><dd className="muted">bộ nhớ thường trú (RSS)</dd></div>
-      </dl>
-      <div data-testid="gpu" data-available={gpu.available}>
-        <h4>GPU</h4>
-        {gpu.available ? (
-          <ul className="sys-gpus">
-            {gpu.devices.map((device, index) => (
-              <li key={`${device.name}-${index}`}>
-                <strong>{device.name}</strong>: tải {device.utilPercent === null ? '—' : formatPercent(device.utilPercent)},
-                VRAM {formatMiB(device.memoryUsedMiB)} / {formatMiB(device.memoryTotalMiB)}
-              </li>
-            ))}
-          </ul>
-        ) : <p className="sys-reason"><span aria-hidden="true">○ </span>{gpu.reason}</p>}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <MetricCard title="CPU" icon={Cpu} available={machine.cpuPercent !== null}>
+          <dl className="grid gap-3">
+            <div>
+              <dt className="text-muted-foreground">Cả máy · {machine.cores} lõi</dt>
+              <dd className="text-lg font-semibold" data-testid="cpu-machine">{formatPercent(machine.cpuPercent)}</dd>
+            </div>
+            <div className="border-t pt-3">
+              <dt className="text-muted-foreground">Tiến trình máy chủ · tính trên mọi lõi</dt>
+              <dd className="font-medium" data-testid="cpu-process">{formatPercent(process.cpuPercent)}</dd>
+            </div>
+          </dl>
+        </MetricCard>
+        <MetricCard title="RAM" icon={MemoryStick} available>
+          <dl className="grid gap-3">
+            <div>
+              <dt className="text-muted-foreground">Cả máy · {formatPercent(machine.memoryPercent)} đang dùng</dt>
+              <dd className="text-lg font-semibold" data-testid="ram-machine">{formatBytes(machine.memoryUsedBytes)} / {formatBytes(machine.memoryTotalBytes)}</dd>
+            </div>
+            <div className="border-t pt-3">
+              <dt className="text-muted-foreground">Tiến trình máy chủ · bộ nhớ thường trú (RSS)</dt>
+              <dd className="font-medium" data-testid="ram-process">{formatBytes(process.rssBytes)}</dd>
+            </div>
+          </dl>
+        </MetricCard>
+        <MetricCard title="GPU" icon={CircuitBoard} available={gpu.available} data-testid="gpu" data-available={gpu.available}>
+          {gpu.available ? (
+            <ul className="grid gap-3" role="list">
+              {gpu.devices.map((device, index) => (
+                <li key={`${device.name}-${index}`} className="grid gap-1">
+                  <strong>{device.name}</strong>
+                  <p>Tải {device.utilPercent === null ? 'chưa đo' : formatPercent(device.utilPercent)}</p>
+                  <p className="text-muted-foreground">VRAM {formatMiB(device.memoryUsedMiB)} / {formatMiB(device.memoryTotalMiB)}</p>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-muted-foreground">{gpu.reason}</p>}
+        </MetricCard>
       </div>
-      <p className="muted" data-testid="metrics-at">Số đo lúc {formatTime(metrics.at)} · tự cập nhật mỗi {POLL_MS / 1000} giây</p>
+      <p className="text-sm text-muted-foreground tabular-nums" data-testid="metrics-at">
+        Số đo lúc <time dateTime={metrics.at}>{formatTime(metrics.at)}</time> · tự cập nhật mỗi {POLL_MS / 1000} giây
+      </p>
     </section>
   );
 }
@@ -89,24 +147,28 @@ const SOURCE: Record<string, string> = { mic: 'Mic ESP32', keyboard: 'Bàn phím
 function LastTurn({ metrics }: { metrics: SystemMetrics }) {
   const turn = metrics.lastTurn;
   return (
-    <section className="card stack" aria-labelledby="sys-turn-title">
-      <h3 id="sys-turn-title">Lượt gần nhất</h3>
-      {!turn ? <p className="muted">Chưa có lượt hội thoại nào được ghi.</p> : (
-        <>
-          <p>
-            <time dateTime={turn.at}>{formatDateTime(turn.at)}</time> · {turn.source ? SOURCE[turn.source] : 'Không rõ nguồn'}
-            {turn.deviceName ? ` · ${turn.deviceName}` : ''}
-          </p>
-          <p>Trả lời bởi: <strong data-testid="last-provider">{providerLabel(turn.provider)}</strong></p>
-          <dl className="sys-stages" aria-label="Thời gian từng khâu">
-            <div data-testid="stage-asr"><dt>Nhận dạng (ASR)</dt><dd>{stageText(turn.stages.asr)}</dd></div>
-            <div data-testid="stage-llm"><dt>Mô hình (LLM)</dt><dd>{stageText(turn.stages.llm)}</dd></div>
-            <div data-testid="stage-tts"><dt>Tạo giọng (TTS)</dt><dd>{stageText(turn.stages.tts)}</dd></div>
-            <div data-testid="stage-total"><dt>Tổng tới khi có trả lời</dt><dd>{stageText(turn.stages.total)}</dd></div>
-          </dl>
-          <p className="muted">Các khâu chạy song song (tạo giọng trong lúc chờ đèn xác nhận) không cộng dồn.</p>
-        </>
-      )}
+    <section aria-labelledby="sys-turn-title">
+      <Card>
+        <CardHeader><CardTitle><h3 id="sys-turn-title">Lượt gần nhất</h3></CardTitle></CardHeader>
+        <CardContent className="grid gap-3 text-sm tabular-nums">
+          {!turn ? <p className="text-muted-foreground">Chưa có lượt hội thoại nào được ghi.</p> : (
+            <>
+              <p className="text-muted-foreground">
+                <time dateTime={turn.at}>{formatDateTime(turn.at)}</time> · {turn.source ? SOURCE[turn.source] : 'Không rõ nguồn'}
+                {turn.deviceName ? ` · ${turn.deviceName}` : ''}
+              </p>
+              <p>Nguồn trả lời <strong data-testid="last-provider">{providerLabel(turn.provider)}</strong></p>
+              <dl className="grid grid-cols-2 gap-3 rounded-lg border p-3 [&_dt]:text-muted-foreground [&_dd]:font-medium" aria-label="Thời gian từng khâu">
+                <div data-testid="stage-asr"><dt>Nhận dạng (ASR)</dt><dd>{stageText(turn.stages.asr)}</dd></div>
+                <div data-testid="stage-llm"><dt>Mô hình (LLM)</dt><dd>{stageText(turn.stages.llm)}</dd></div>
+                <div data-testid="stage-tts"><dt>Tạo giọng (TTS)</dt><dd>{stageText(turn.stages.tts)}</dd></div>
+                <div data-testid="stage-total"><dt>Tổng tới khi có trả lời</dt><dd>{stageText(turn.stages.total)}</dd></div>
+              </dl>
+              <p className="text-muted-foreground">Các khâu chạy song song. Chẳng hạn, trợ lý có thể tạo giọng trong lúc chờ đèn xác nhận.</p>
+            </>
+          )}
+        </CardContent>
+      </Card>
     </section>
   );
 }
@@ -156,13 +218,13 @@ export function SystemPage() {
     return () => { controller.abort(); offEvent(); offReset(); };
   }, [live, loadSettings]);
 
-  if (metrics.kind === 'loading') return <div className="stack"><h2>Hệ thống</h2><ScreenState kind="loading" /></div>;
-  if (metrics.kind === 'error') {
-    const { error } = metrics;
+  const title = <h2 className="text-xl font-semibold tracking-tight md:text-2xl">Hệ thống</h2>;
+  if (metrics.kind !== 'ready') {
+    const error = metrics.kind === 'error' ? metrics.error : null;
     return (
-      <div className="stack">
-        <h2>Hệ thống</h2>
-        {error.code === 'FORBIDDEN' || error.code === 'UNAUTHENTICATED' ?
+      <div className="grid min-w-0 gap-4">
+        {title}
+        {!error ? <ScreenState kind="loading" /> : error.code === 'FORBIDDEN' || error.code === 'UNAUTHENTICATED' ?
           <ScreenState kind="forbidden" hint="Đăng nhập bằng tài khoản chủ để xem tình trạng máy chủ." /> :
           error.code === 'NETWORK' ? <ScreenState kind="disconnected" hint="Chưa đọc được số đo. Trang tự thử lại mỗi 5 giây." /> :
             <ScreenState kind="empty" title="Không đọc được số đo" hint={error.userMessage} />}
@@ -172,36 +234,40 @@ export function SystemPage() {
 
   const data = metrics.data;
   return (
-    <div className="stack sys">
-      <h2>Hệ thống</h2>
+    <div className="grid min-w-0 gap-4">
+      {title}
       {metrics.stale && (
-        <p className="sys-notice" data-tone="warn" role="status" data-testid="metrics-stale">
-          ○ Mất kết nối máy chủ. Số đo dưới đây là của lúc {formatTime(data.at)}.
-        </p>
+        <Alert variant="warning" role="status" data-testid="metrics-stale">
+          <CircleAlert aria-hidden="true" />
+          <AlertDescription className="tabular-nums">Mất kết nối máy chủ. Số đo dưới đây là của lúc {formatTime(data.at)}.</AlertDescription>
+        </Alert>
       )}
-      <div className="sys-grid">
-        <Services metrics={data} />
-        <Machine metrics={data} />
-        <LastTurn metrics={data} />
-        {settings.kind === 'ready' ? (
-          <div className="stack">
-            {notice && <p className="sys-notice" data-tone="ok" role="status" data-testid="settings-saved">✓ {notice}</p>}
-            <SettingsCard view={settings.data} live={data.assistant}
-              onSaved={view => {
-                setSettings({ kind: 'ready', data: view });
-                setNotice(`Đã lưu phiên bản ${view.version}. Lượt kế tiếp dùng cài đặt này.`);
-                void loadMetrics();
-              }}
-              onConflict={() => {
-                setNotice(null);
-                void loadSettings();
-              }} />
-          </div>
-        ) : settings.kind === 'loading' ? <ScreenState kind="loading" /> : (
-          <ScreenState kind={settings.error.code === 'FORBIDDEN' ? 'forbidden' : 'empty'} title="Không đọc được cài đặt trợ lý"
-            hint={settings.error.userMessage} />
-        )}
-      </div>
+      <Services metrics={data} />
+      <Machine metrics={data} />
+      {settings.kind === 'ready' ? (
+        <div className="grid min-w-0 gap-4">
+          {notice && (
+            <Alert variant="success" role="status" data-testid="settings-saved">
+              <Check aria-hidden="true" />
+              <AlertDescription>{notice}</AlertDescription>
+            </Alert>
+          )}
+          <SettingsCard view={settings.data} live={data.assistant}
+            onSaved={view => {
+              setSettings({ kind: 'ready', data: view });
+              setNotice(`Đã lưu phiên bản ${view.version}. Lượt kế tiếp dùng cài đặt này.`);
+              void loadMetrics();
+            }}
+            onConflict={() => {
+              setNotice(null);
+              void loadSettings();
+            }} />
+        </div>
+      ) : settings.kind === 'loading' ? <ScreenState kind="loading" /> : (
+        <ScreenState kind={settings.error.code === 'FORBIDDEN' ? 'forbidden' : 'empty'} title="Không đọc được cài đặt trợ lý"
+          hint={settings.error.userMessage} />
+      )}
+      <LastTurn metrics={data} />
     </div>
   );
 }

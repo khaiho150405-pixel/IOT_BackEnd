@@ -51,8 +51,8 @@ describe('system format', () => {
   });
 
   it('service states have an icon kind and words', () => {
-    expect(serviceBadge('ok')).toEqual({ kind: 'online', label: 'Đang chạy' });
-    expect(serviceBadge('down')).toEqual({ kind: 'failed', label: 'Không trả lời' });
+    expect(serviceBadge('ok')).toEqual({ kind: 'online', label: 'Trực tuyến' });
+    expect(serviceBadge('down')).toEqual({ kind: 'offline', label: 'Ngoại tuyến' });
     expect(serviceBadge('missing_key').label).toBe('Thiếu khóa');
   });
 
@@ -87,7 +87,7 @@ describe('SystemPage', () => {
     ctx.renderUi(<SystemPage />);
     const ollama = await screen.findByTestId('svc-ollama');
     expect(ollama.dataset.state).toBe('down');
-    expect(within(ollama).getByText('Không trả lời')).toBeTruthy();
+    expect(within(ollama).getByText('Ngoại tuyến')).toBeTruthy();
     expect(screen.getByTestId('svc-bridge').dataset.state).toBe('ok');
     expect(within(screen.getByTestId('svc-gemini')).getByText('Thiếu khóa')).toBeTruthy();
     expect(screen.getByTestId('sys-effective').textContent).toContain('chỉ các lệnh rõ ràng');

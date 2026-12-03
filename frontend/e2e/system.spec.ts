@@ -63,6 +63,7 @@ test.describe('Hệ thống', () => {
     await signIn();
     await openSystem(page);
     await expect(page.getByTestId('svc-ollama')).toHaveAttribute('data-state', 'ok');
+    await expect(page.getByTestId('svc-ollama')).toContainText('Trực tuyến');
     await expect(page.getByTestId('svc-bridge')).toHaveAttribute('data-state', 'ok');
     // e2e không có khóa Gemini: nói rõ, và lượt kế tiếp vẫn dùng Qwen.
     await expect(page.getByTestId('svc-gemini')).toHaveAttribute('data-state', 'missing_key');
@@ -80,6 +81,8 @@ test.describe('Hệ thống', () => {
 
     await noHorizontalScroll(page);
     await bigEnoughTargets(page);
+    await expect(page.locator('#main [style]')).toHaveCount(0);
+    await expect(page.locator('#main')).not.toContainText(/\b(?:Online|Offline)\b/i);
     await expectNoSeriousA11y('hệ thống');
     await page.evaluate(() => window.scrollTo(0, 0));
     await shot('he-thong');
@@ -96,7 +99,7 @@ test.describe('Hệ thống', () => {
     let started = Date.now();
     await expect(page.getByTestId('svc-ollama')).toHaveAttribute('data-state', 'down', { timeout: DETECT_MS });
     expect(Date.now() - started).toBeLessThanOrEqual(DETECT_MS);
-    await expect(page.getByTestId('svc-ollama')).toContainText('Không trả lời');
+    await expect(page.getByTestId('svc-ollama')).toContainText('Ngoại tuyến');
     await expect(page.getByTestId('svc-bridge')).toHaveAttribute('data-state', 'ok');
     await expect(page.getByTestId('sys-effective')).toHaveAttribute('data-provider', 'rules');
     await expect(page.getByTestId('sys-effective')).toContainText('Ollama không trả lời');
@@ -131,7 +134,14 @@ test.describe('Hệ thống', () => {
 
       // Chọn Gemini khi máy chủ không có khóa: lưu được, và nói rõ lượt sẽ không dùng được Gemini.
       await page.getByLabel('Bộ não trợ lý').selectOption('gemini');
-      await expect(page.getByTestId('settings-fallback')).toContainText('Dự phòng trên máy');
+      const fallback = page.getByTestId('settings-fallback');
+      await expect(fallback).toContainText('Dự phòng trên máy');
+      await expect(fallback).toHaveRole('switch');
+      await expect(fallback).not.toBeChecked();
+      await fallback.press('Space');
+      await expect(fallback).toBeChecked();
+      await fallback.click();
+      await expect(fallback).not.toBeChecked();
       await page.getByTestId('settings-save').click();
       await expect(page.getByTestId('settings-saved')).toContainText('phiên bản');
       await expect(page.getByTestId('settings-provider')).toHaveAttribute('data-provider', 'none');

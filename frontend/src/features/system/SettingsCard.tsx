@@ -1,10 +1,18 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { CircleAlert, Save } from 'lucide-react';
 import { useHttp } from '../../api/services';
 import { useCommand } from '../../api/useCommand';
-import { Button, StatusBadge, formatDateTime } from '../../ui';
+import { Alert, AlertDescription } from '../../components/ui/alert';
+import { Button } from '../../components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import { NativeSelect } from '../../components/ui/native-select';
+import { Switch } from '../../components/ui/switch';
+import { StatusBadge, formatDateTime } from '../../ui';
 import type { Draft } from './format';
-import { PROVIDER_LABELS, confidenceText, fallbackLabel, fromDraft, sameValues, toDraft, voiceLabel } from './format';
+import { PROVIDER_LABELS, confidenceText, effectiveLabel, fallbackLabel, fromDraft, sameValues, serviceReason, toDraft, voiceLabel } from './format';
 import type { Effective, ProviderChoice, SettingsView } from './types';
 
 /** Giá trị máy chủ đang dùng cho lượt kế tiếp (sau khi lưu, đọc lại từ phản hồi của máy chủ). */
@@ -15,36 +23,37 @@ function EffectiveValues({ view, live }: { view: SettingsView; live?: LiveStatus
   const effective = current?.effective ?? view.effective;
   const voiceNote = current ? current.voiceNote : view.voiceNote;
   return (
-    <div className="sys-effective stack" data-testid="settings-effective" aria-labelledby="settings-effective-title">
-      <h4 id="settings-effective-title">
-        Đang có hiệu lực{' '}
-        <span className="muted">
-          {view.saved ? `(phiên bản ${view.version}, lưu lúc ${formatDateTime(view.updatedAt)})` : '(theo cấu hình máy chủ, chưa lưu trên web)'}
-        </span>
-      </h4>
-      <dl className="sys-pairs">
+    <section className="grid min-w-0 content-start gap-3 rounded-lg border bg-muted p-4 text-sm" data-testid="settings-effective" aria-labelledby="settings-effective-title">
+      <div className="grid gap-1">
+        <h4 id="settings-effective-title">Đang có hiệu lực</h4>
+        <p className="text-muted-foreground tabular-nums">
+          {view.saved ? `Đã lưu phiên bản ${view.version} lúc ${formatDateTime(view.updatedAt)}` : 'Theo cấu hình máy chủ'}
+        </p>
+      </div>
+      <dl className="grid grid-cols-2 gap-3 tabular-nums [&_dt]:text-muted-foreground [&_dd]:font-medium">
         <div><dt>Bộ não</dt><dd data-testid="effective-provider-choice">{PROVIDER_LABELS[values.provider]}</dd></div>
         <div><dt>Dự phòng</dt><dd>{values.fallbackEnabled ? 'Bật' : 'Tắt'}</dd></div>
         <div><dt>Gọi tên</dt><dd data-testid="effective-wake">{values.wakeWordEnabled ? `Bật: ${values.wakeNames.join(', ')}` : `Tắt (tên: ${values.wakeNames.join(', ')})`}</dd></div>
         <div><dt>Giọng đọc</dt><dd>{voiceLabel(view)}</dd></div>
         <div><dt>Ngưỡng tin cậy</dt><dd>{confidenceText(view)}</dd></div>
       </dl>
-      <p>Lượt kế tiếp dùng: <strong data-testid="settings-provider" data-provider={effective.provider}>{effective.label}</strong></p>
-      {effective.reason && <p className="sys-reason" data-testid="settings-reason"><span aria-hidden="true">! </span>{effective.reason}</p>}
-      {effective.gemini.reason && effective.gemini.reason !== effective.reason && (
-        <p className="muted" data-testid="gemini-reason">Gemini: {effective.gemini.reason}</p>
+      <p className="border-t pt-3">Lượt kế tiếp dùng <strong data-testid="settings-provider" data-provider={effective.provider}>{effectiveLabel(effective)}</strong></p>
+      {effective.reason && (
+        <Alert role="note" variant="warning" data-testid="settings-reason">
+          <CircleAlert aria-hidden="true" />
+          <AlertDescription>{serviceReason(effective.reason)}</AlertDescription>
+        </Alert>
       )}
-      {voiceNote && <p className="sys-reason" data-testid="voice-note"><span aria-hidden="true">! </span>{voiceNote}</p>}
-    </div>
-  );
-}
-
-function Switch({ label, checked, onChange, testId }: { label: string; checked: boolean; onChange(value: boolean): void; testId: string }) {
-  return (
-    <Button role="switch" aria-checked={checked} variant={checked ? 'primary' : 'secondary'} block data-testid={testId}
-      className="sys-switch" onClick={() => onChange(!checked)}>
-      <span>{label}</span><strong>{checked ? 'Bật' : 'Tắt'}</strong>
-    </Button>
+      {effective.gemini.reason && effective.gemini.reason !== effective.reason && (
+        <p className="text-muted-foreground" data-testid="gemini-reason">{effective.gemini.reason}</p>
+      )}
+      {voiceNote && (
+        <Alert role="note" variant="warning" data-testid="voice-note">
+          <CircleAlert aria-hidden="true" />
+          <AlertDescription>{voiceNote}</AlertDescription>
+        </Alert>
+      )}
+    </section>
   );
 }
 
@@ -94,56 +103,73 @@ export function SettingsCard({ view, live, onSaved, onConflict }: Props) {
 
   const failed = command.state === 'failed' && command.error;
   return (
-    <section className="card stack" aria-labelledby="settings-title">
-      <h3 id="settings-title">Cài đặt trợ lý</h3>
-      <EffectiveValues view={view} live={live} />
-      <form className="stack" onSubmit={event => { void submit(event); }} aria-label="Đổi cài đặt trợ lý" noValidate>
-        <div className="field">
-          <label htmlFor="sys-provider">Bộ não trợ lý</label>
-          <select id="sys-provider" className="input" value={draft.provider}
-            onChange={event => {
-              const provider = event.target.value as ProviderChoice;
-              set({ provider, voice: view.options.voices[provider].some(v => v.id === draft.voice) ? draft.voice : '' });
-            }}>
-            {(Object.keys(PROVIDER_LABELS) as ProviderChoice[]).map(id => <option key={id} value={id}>{PROVIDER_LABELS[id]}</option>)}
-          </select>
-        </div>
-        <Switch testId="settings-fallback" label={fallbackLabel(draft.provider)} checked={draft.fallbackEnabled} onChange={fallbackEnabled => set({ fallbackEnabled })} />
-        <Switch testId="settings-wake" label="Phải gọi tên trước khi ra lệnh bằng giọng nói" checked={draft.wakeWordEnabled}
-          onChange={wakeWordEnabled => set({ wakeWordEnabled })} />
-        <div className="field">
-          <label htmlFor="sys-names">Tên gọi để đánh thức</label>
-          <input id="sys-names" className="input" value={draft.names} maxLength={100} autoComplete="off"
-            aria-describedby="sys-names-hint" onChange={event => set({ names: event.target.value })} />
-          <small id="sys-names-hint" className="muted">Cách nhau bằng dấu phẩy, tối đa {view.options.maxWakeNames} tên. Ví dụ: trợ lý, bông.</small>
-        </div>
-        <div className="field">
-          <label htmlFor="sys-voice">Giọng đọc</label>
-          <select id="sys-voice" className="input" value={draft.voice} onChange={event => set({ voice: event.target.value })}>
-            {voices.map(voice => <option key={voice.id} value={voice.id}>{voice.label}</option>)}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="sys-confidence">Ngưỡng tin cậy nhận dạng (%)</label>
-          <input id="sys-confidence" className="input" type="number" inputMode="numeric" step={1}
-            min={Math.round(range.min * 100)} max={Math.round(range.max * 100)} value={draft.confidence}
-            placeholder={`Mặc định ${Math.round(range.default * 100)}`} aria-describedby="sys-confidence-hint"
-            onChange={event => set({ confidence: event.target.value })} />
-          <small id="sys-confidence-hint" className="muted">
-            Câu nghe được có độ tin cậy dưới ngưỡng thì trợ lý hỏi lại thay vì đoán. Để trống là dùng mặc định.
-          </small>
-        </div>
-        {problem && <p className="error-text" role="alert">{problem}</p>}
-        {failed && <p className="error-text" role="alert">{command.error!.userMessage}</p>}
-        {command.state === 'unconfirmed' && <p role="alert">Chưa rõ đã lưu chưa: tải lại trang để xem giá trị đang có hiệu lực.</p>}
-        <div className="row">
-          <Button type="submit" variant="primary" data-testid="settings-save" disabled={command.state === 'sending'}>
-            {command.state === 'sending' ? 'Đang lưu…' : 'Lưu cài đặt'}
-          </Button>
-          {command.state && <StatusBadge kind={command.state} testId="settings-state" />}
-        </div>
-        <p className="muted">Lượt đang chạy giữ cài đặt lúc nó bắt đầu; cài đặt mới áp dụng từ lượt kế tiếp. Khóa Gemini chỉ đặt trên máy chủ.</p>
-      </form>
+    <section aria-labelledby="settings-title">
+      <Card>
+        <CardHeader><CardTitle><h3 id="settings-title">Cài đặt trợ lý</h3></CardTitle></CardHeader>
+        <CardContent className="grid items-start gap-5 md:grid-cols-2">
+          <EffectiveValues view={view} live={live} />
+          <form className="grid min-w-0 gap-4" onSubmit={event => { void submit(event); }} aria-label="Đổi cài đặt trợ lý" noValidate>
+            <div className="grid min-w-0 gap-2">
+              <Label htmlFor="sys-provider">Bộ não trợ lý</Label>
+              <NativeSelect id="sys-provider" value={draft.provider}
+                onChange={event => {
+                  const provider = event.target.value as ProviderChoice;
+                  set({ provider, voice: view.options.voices[provider].some(v => v.id === draft.voice) ? draft.voice : '' });
+                }}>
+                {(Object.keys(PROVIDER_LABELS) as ProviderChoice[]).map(id => <option key={id} value={id}>{PROVIDER_LABELS[id]}</option>)}
+              </NativeSelect>
+            </div>
+            <Switch data-testid="settings-fallback" checked={draft.fallbackEnabled} onCheckedChange={fallbackEnabled => set({ fallbackEnabled })}>
+              {fallbackLabel(draft.provider)}
+            </Switch>
+            <Switch data-testid="settings-wake" checked={draft.wakeWordEnabled} onCheckedChange={wakeWordEnabled => set({ wakeWordEnabled })}>
+              Phải gọi tên trước khi ra lệnh bằng giọng nói
+            </Switch>
+            <div className="grid min-w-0 gap-2">
+              <Label htmlFor="sys-names">Tên gọi để đánh thức</Label>
+              <Input id="sys-names" value={draft.names} maxLength={100} autoComplete="off"
+                aria-describedby="sys-names-hint" onChange={event => set({ names: event.target.value })} />
+              <p id="sys-names-hint" className="text-sm text-muted-foreground">Nhập tối đa {view.options.maxWakeNames} tên, cách nhau bằng dấu phẩy.</p>
+            </div>
+            <div className="grid min-w-0 gap-2">
+              <Label htmlFor="sys-voice">Giọng đọc</Label>
+              <NativeSelect id="sys-voice" value={draft.voice} onChange={event => set({ voice: event.target.value })}>
+                {voices.map(voice => <option key={voice.id} value={voice.id}>{voice.label}</option>)}
+              </NativeSelect>
+            </div>
+            <div className="grid min-w-0 gap-2">
+              <Label htmlFor="sys-confidence">Ngưỡng tin cậy nhận dạng (%)</Label>
+              <Input id="sys-confidence" type="number" inputMode="numeric" step={1}
+                min={Math.round(range.min * 100)} max={Math.round(range.max * 100)} value={draft.confidence}
+                placeholder={`Mặc định ${Math.round(range.default * 100)}`} aria-describedby="sys-confidence-hint"
+                onChange={event => set({ confidence: event.target.value })} />
+              <p id="sys-confidence-hint" className="text-sm text-muted-foreground">
+                Khi độ tin cậy dưới ngưỡng, trợ lý sẽ hỏi lại. Để trống để dùng mức mặc định.
+              </p>
+            </div>
+            {problem && <FormNotice>{problem}</FormNotice>}
+            {failed && <FormNotice>{failed.userMessage}</FormNotice>}
+            {command.state === 'unconfirmed' && <FormNotice warning>Chưa rõ đã lưu thành công. Tải lại trang để xem cài đặt đang có hiệu lực.</FormNotice>}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="submit" data-testid="settings-save" disabled={command.state === 'sending'}>
+                <Save aria-hidden="true" strokeWidth={1.75} />
+                {command.state === 'sending' ? 'Đang lưu…' : 'Lưu cài đặt'}
+              </Button>
+              {command.state && <StatusBadge kind={command.state} testId="settings-state" />}
+            </div>
+            <p className="text-sm text-muted-foreground">Cài đặt mới áp dụng từ lượt kế tiếp. Khóa Gemini được cấu hình trên máy chủ.</p>
+          </form>
+        </CardContent>
+      </Card>
     </section>
+  );
+}
+
+function FormNotice({ children, warning = false }: { children: string; warning?: boolean }) {
+  return (
+    <Alert variant={warning ? 'warning' : 'destructive'}>
+      <CircleAlert aria-hidden="true" />
+      <AlertDescription>{children}</AlertDescription>
+    </Alert>
   );
 }

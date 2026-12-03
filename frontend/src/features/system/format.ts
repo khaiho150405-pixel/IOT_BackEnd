@@ -1,5 +1,5 @@
 import type { StatusKind } from '../../ui';
-import type { AssistantValues, ProviderChoice, SettingsView, StageValue } from './types';
+import type { AssistantValues, Effective, ProviderChoice, SettingsView, StageValue } from './types';
 
 const number = (value: number, digits: number) =>
   new Intl.NumberFormat('vi-VN', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
@@ -23,15 +23,21 @@ export const stageText = (stage: StageValue) => (stage.ms !== null ? formatMs(st
 /** Trạng thái dịch vụ → huy hiệu (biểu tượng kèm chữ, không chỉ màu). */
 export function serviceBadge(state: string): { kind: StatusKind; label: string } {
   switch (state) {
-    case 'ok': return { kind: 'online', label: 'Đang chạy' };
-    case 'degraded': return { kind: 'unconfirmed', label: 'Chạy, có vấn đề' };
-    case 'down': return { kind: 'failed', label: 'Không trả lời' };
+    case 'ok': return { kind: 'online', label: 'Trực tuyến' };
+    case 'degraded': return { kind: 'unconfirmed', label: 'Có sự cố' };
+    case 'down': return { kind: 'offline', label: 'Ngoại tuyến' };
     case 'missing_key': return { kind: 'offline', label: 'Thiếu khóa' };
-    default: return { kind: 'unknown', label: 'Chưa rõ' };
+    default: return { kind: 'unknown', label: 'Không có số liệu' };
   }
 }
 
 export const PROVIDER_LABELS: Record<ProviderChoice, string> = { qwen: 'Qwen trên máy (Ollama)', gemini: 'Gemini (đám mây)' };
+
+const RULES_LABEL = 'Luật xử lý lệnh cơ bản';
+
+export const effectiveLabel = (effective: Effective) => effective.provider === 'rules' ? RULES_LABEL : effective.label;
+
+export const serviceReason = (reason: string) => reason.replace('chưa có model ', 'chưa có mô hình ');
 
 export function fallbackLabel(provider: ProviderChoice): string {
   return provider === 'qwen' ?
@@ -41,8 +47,8 @@ export function fallbackLabel(provider: ProviderChoice): string {
 
 export function providerLabel(provider: string | null): string {
   if (!provider) return 'Không rõ';
-  if (provider === 'rules') return 'Luật trong code';
-  if (provider === 'rules:ollama-failed') return 'Luật trong code (Qwen lỗi)';
+  if (provider === 'rules') return RULES_LABEL;
+  if (provider === 'rules:ollama-failed') return `${RULES_LABEL} (Qwen lỗi)`;
   const [name = '', ...model] = provider.split(':');
   const label = name === 'ollama' ? 'Qwen (Ollama)' : name === 'gemini' ? 'Gemini' : name;
   return model.length ? `${label} · ${model.join(':')}` : label;
