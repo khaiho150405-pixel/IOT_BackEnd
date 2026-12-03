@@ -75,13 +75,9 @@ function RuleList({ deviceId, rules, runs, lock, onChanged }: { deviceId: string
                   <li key={rule.id} data-testid={`rule-${rule.id}`}>
                     <Card className="gap-3 bg-background p-3 shadow-none">
                       <div className="grid gap-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <h4 id={`rule-summary-${rule.id}`}>{rule.summary}</h4>
-                          <Switch checked={rule.enabled} disabled={disabled} aria-labelledby={`rule-summary-${rule.id}`}
-                            onCheckedChange={() => { void act(rule, 'toggle'); }} />
-                        </div>
+                        <h4 id={`rule-summary-${rule.id}`}>{rule.summary}</h4>
                         <p className="text-sm text-muted-foreground">
-                          {rule.enabled ? 'Đang bật' : 'Đã tạm dừng'} · chờ {rule.cooldownSeconds} giây giữa hai lần · tối đa {rule.maxPerHour} lần/giờ
+                          Chờ {rule.cooldownSeconds} giây giữa hai lần · tối đa {rule.maxPerHour} lần/giờ
                         </p>
                       </div>
                       <div className="grid gap-1 text-sm text-muted-foreground" data-testid={`rule-result-line-${rule.id}`}>
@@ -96,10 +92,16 @@ function RuleList({ deviceId, rules, runs, lock, onChanged }: { deviceId: string
                           </>
                         ) : <p>Chưa chạy lần nào.</p>}
                       </div>
-                      <Button type="button" size="sm" variant="destructive" className="w-fit" disabled={disabled} data-testid={`rule-delete-${rule.id}`}
-                        aria-label={`Xóa luật: ${rule.summary}`} onClick={() => { void act(rule, 'delete'); }}>
-                        <Trash2 aria-hidden="true" />Xóa
-                      </Button>
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+                        <Switch checked={rule.enabled} disabled={disabled} aria-labelledby={`rule-status-${rule.id} rule-summary-${rule.id}`}
+                          onCheckedChange={() => { void act(rule, 'toggle'); }}>
+                          <span id={`rule-status-${rule.id}`}>Trạng thái</span>
+                        </Switch>
+                        <Button type="button" size="sm" variant="destructive" disabled={disabled} data-testid={`rule-delete-${rule.id}`}
+                          aria-label={`Xóa luật: ${rule.summary}`} onClick={() => { void act(rule, 'delete'); }}>
+                          <Trash2 aria-hidden="true" />Xóa
+                        </Button>
+                      </div>
                       {target === rule.id && command.state !== 'confirmed' &&
                         <CommandFeedback state={command.state} error={command.error} testId="rule-cmd-state" what="lệnh sửa luật" />}
                     </Card>
