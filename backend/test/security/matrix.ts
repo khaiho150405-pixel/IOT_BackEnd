@@ -41,6 +41,7 @@ export const MATRIX: MatrixRow[] = [
   { route: 'GET /sw.js', access: 'public', expect: page(200) },
   { route: 'GET /icons/:file', access: 'public', path: '/icons/icon-192.png', expect: page(200) },
   { route: 'GET /api/public/devices', access: 'public', expect: page(200) },
+  { route: 'GET /api/public/mode', access: 'public', expect: page(200) },             // demo banner flag (npm run demo)
   { route: 'GET /app', access: 'public', expect: page(301) },
   { route: 'GET /app/*path', access: 'public', path: '/app/lich', expect: page([200, 503]) },  // 503 before the first build
   { route: 'POST /__test/clock', access: 'public', e2eOnly: true, expect: page(201) },

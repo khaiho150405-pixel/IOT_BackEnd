@@ -120,6 +120,7 @@ html { scroll-padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)
 }
 .banner[data-state="offline"] { background: var(--err-soft); color: var(--err); }
 .banner small { display: block; font-weight: 400; }
+.banner[data-state="demo"] { background: var(--accent-soft); color: var(--text); }
 
 .screen-state { text-align: center; padding: 32px var(--gutter); display: grid; gap: 8px; justify-items: center; }
 .screen-state .glyph { font-size: 2rem; line-height: 1; }

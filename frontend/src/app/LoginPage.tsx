@@ -4,6 +4,7 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../api/errors';
 import { useHttp, useSession } from '../api/services';
 import { Button } from '../ui';
+import { DEMO_ACCOUNT, useDemoMode } from './demo';
 
 /** Only same-app paths are honoured, so a crafted ?next= cannot send the user elsewhere. */
 function safeNext(value: string | null): string {
@@ -20,6 +21,7 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [setupRequired, setSetupRequired] = useState(false);
+  const demo = useDemoMode();
 
   useEffect(() => {
     let cancelled = false;
@@ -52,6 +54,11 @@ export function LoginPage() {
       <h2>Đăng nhập</h2>
       {setupRequired && (
         <p className="card">Chưa có tài khoản chủ nhà. Tạo tài khoản trên máy đang chạy backend rồi quay lại đây.</p>
+      )}
+      {demo && (
+        <p className="card" data-testid="demo-account">
+          Chế độ demo: đăng nhập bằng tài khoản <strong>{DEMO_ACCOUNT.username}</strong>, mật khẩu <strong>{DEMO_ACCOUNT.password}</strong>.
+        </p>
       )}
       <form className="card stack" onSubmit={e => { void submit(e); }} aria-describedby={error ? 'login-error' : undefined}>
         <div className="field">

@@ -21,6 +21,13 @@ test('check:public finds LAN addresses, tunnels, keys, tokens, Ollama and test h
   assert.ok(rules('http://127.0.0.1:11434/api/chat').includes('Địa chỉ Ollama/voice bridge'));
   assert.ok(rules('fetch("/__test/clock")').includes('Hàm chỉ dành cho test'));
   assert.equal(scanText('xin chao real-token-value-123', ['real-token-value-123']).length, 1);
+  // Passwords: only the demo account's (README.md) may ship; form attributes are not passwords.
+  assert.deepEqual(rules('h("input",{type:`password`,autoComplete:`current-password`}); login({username:e,password:t}); x={password:!0}'), []);
+  assert.deepEqual(rules('const DEMO={username:"demo",password:"demo1234"}'), []);
+  assert.deepEqual(rules('const A={username:"chu",password:"mat-khau-that-99"}'), ['Mật khẩu']);
+  assert.deepEqual(rules("u.newPassword = 'abcd1234'"), ['Mật khẩu']);
+  assert.deepEqual(rules('fill("mat-khau-e2e-123")'), ['Mật khẩu']);
+  assert.ok(!scanText('{password:"mat-khau-that-99"}')[0].match.includes('mat-khau-that'), 'the finding does not repeat the password');
 
   const dir = mkdtempSync(join(tmpdir(), 'aiot-build-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

@@ -12,6 +12,7 @@
     "build": "node scripts/check-all.mjs --only=build",
     "e2e": "node scripts/check-all.mjs --only=e2e",
     "e2e:server": "node backend/scripts/e2e-server.mjs",
-    "sim:esp32": "npm --prefix backend run sim:esp32"
+    "sim:esp32": "npm --prefix backend run sim:esp32",
+    "demo": "node scripts/demo.mjs"
   }
 }

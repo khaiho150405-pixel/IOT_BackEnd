@@ -36,7 +36,7 @@ if (parentPid && process.env.AIOT_E2E_WATCHDOG === '1') {
 
 export const OWNER = Object.freeze({ username: 'chu-e2e', password: 'mat-khau-e2e-123' });
 
-async function loadTs(path) {
+export async function loadTs(path) {
   const { tsImport } = await import('tsx/esm/api');
   const module = await tsImport(pathToFileURL(join(BACKEND, path)).href, import.meta.url);
   return module.default && Object.keys(module).length <= 2 ? { ...module.default, ...module } : module;
@@ -68,7 +68,7 @@ function cleanStaleRuns() {
 }
 
 /** One second of a 440/660 Hz tone as mono PCM16 WAV at 16 kHz (the format the player accepts). */
-function toneWav(frequency, seconds = 1) {
+export function toneWav(frequency, seconds = 1) {
   const rate = 16000, samples = Math.round(rate * seconds);
   const pcm = Buffer.alloc(samples * 2);
   for (let i = 0; i < samples; i++) pcm.writeInt16LE(Math.round(Math.sin(2 * Math.PI * frequency * i / rate) * 3000), i * 2);
@@ -99,7 +99,7 @@ function prepareSandbox() {
 }
 
 /** Only the OS variables pass through; every AIoT setting comes from here. */
-function baseEnv() {
+export function baseEnv() {
   const keep = ['PATH', 'Path', 'PATHEXT', 'SystemRoot', 'SYSTEMROOT', 'windir', 'ComSpec', 'TEMP', 'TMP', 'HOME',
     'USERPROFILE', 'APPDATA', 'HOMEDRIVE', 'HOMEPATH', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'OS', 'LANG', 'TZ'];
   const env = {};
@@ -107,7 +107,7 @@ function baseEnv() {
   return env;
 }
 
-async function waitHealthy(baseUrl, child, log, timeoutMs = 120_000) {
+export async function waitHealthy(baseUrl, child, log, timeoutMs = 120_000) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     if (child.exitCode !== null) throw new Error(`Backend exited (${child.exitCode}).\n${log.tail()}`);

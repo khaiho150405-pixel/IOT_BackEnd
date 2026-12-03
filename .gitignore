@@ -31,6 +31,9 @@ backend/fonts/
 # Account database and token signing key (never commit)
 backend/data/
 
+# npm run demo: demo database, keys and sample music (scripts/demo.mjs)
+backend/.demo/
+
 # Converted speech models (scripts/setup-phowhisper.py)
 models/
 

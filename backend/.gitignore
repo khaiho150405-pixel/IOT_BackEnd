@@ -32,3 +32,6 @@ logs/
 
 # Web app build output (frontend: npm run build)
 public/app/
+
+# npm run demo (scripts/demo.mjs): demo database, keys, sample music
+.demo/

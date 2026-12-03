@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useConnection, useSession } from '../api/services';
 import { Button, ConnBanner, ConnectionPills, LinkButton } from '../ui';
+import { DemoBanner } from './demo';
 import type { NavItem, NavTab } from './featureTypes';
 
 interface Props {
@@ -56,6 +57,7 @@ export function Layout({ nav }: Props) {
         <ConnectionPills connection={connection} />
       </header>
       <ConnBanner />
+      <DemoBanner />
       <div className="body">
         <nav className="sidebar" aria-label="Điều hướng chính">
           <ul>
