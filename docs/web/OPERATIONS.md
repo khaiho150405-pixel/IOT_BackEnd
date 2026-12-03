@@ -78,7 +78,7 @@ Cài từ địa chỉ HTTPS tin cậy (tunnel cố định, hoặc `https://aio
 | App hiện | Nghĩa là | Làm gì |
 |---|---|---|
 | **Mất kết nối máy chủ** (thanh trên cùng) | Trình duyệt không tới được backend (laptop tắt, backend dừng, đổi mạng, tunnel ngắt). Số liệu đang thấy là bản cũ, có ghi giờ; nút điều khiển bị khóa kèm lý do. | Kiểm tra laptop và cửa sổ `Khoi-dong-AIoT.bat`; ở ngoài nhà kiểm tra tunnel; trong nhà thử địa chỉ LAN. App tự kết nối lại. |
-| **ESP32: Offline** | Backend vẫn chạy nhưng board không còn kết nối (mất nguồn, mất Wi-Fi, ngừng heartbeat). | Kiểm tra nguồn và Wi-Fi của board. Hộp Cảnh báo có một dòng "ESP32 mất kết nối". |
+| **ESP32: Ngoại tuyến** | Backend vẫn chạy nhưng board không còn kết nối (mất nguồn, mất Wi-Fi, ngừng heartbeat). | Kiểm tra nguồn và Wi-Fi của board. Hộp Cảnh báo có một dòng "ESP32 mất kết nối". |
 | **Chưa gửi** | Bấm lệnh lúc mất kết nối máy chủ: lệnh **không** được gửi và **không** tự gửi lại khi có mạng. | Chờ hết "Mất kết nối máy chủ" rồi bấm lại. |
 | **Chưa xác nhận** | Lệnh đã gửi nhưng ESP32 không xác nhận trong thời hạn (hoặc mất phản hồi giữa chừng). Lệnh **có thể đã chạy**. | Nhìn trạng thái đèn trên app (tự cập nhật) hoặc trên board trước khi bấm lại. Lịch và luật cũng ghi "Chưa xác nhận" và không tự gửi lại. |
 | **Đã xác nhận** | ESP32 đã báo làm xong. | Không cần làm gì. |

@@ -196,7 +196,7 @@ Trên điện thoại cùng mạng: xem mục **Dùng trên điện thoại** b�
 
 Giao diện mới cho chủ và khách, thay `dashboard.html`/`mobile.html` (vẫn giữ để quay lui). Mở `http://localhost:3100/` trên laptop hoặc `https://aiot.local:3443/` trên điện thoại; `/`, `/dashboard`, `/mobile` tự chuyển tới `/app/`.
 
-- **Có gì:** Phòng (cảm biến, đèn có xác nhận ACK, nhạc, lệnh gõ), Lịch (hẹn giờ, lịch đèn), Lịch sử (biểu đồ 24h/7d, CSV, hội thoại), Thêm (cảnh báo, luật tự động, hệ thống và cài đặt trợ lý, Push). Khách chỉ xem; mọi thao tác cần đăng nhập. Cài được thành ứng dụng (PWA), chạy được trong LAN không Internet.
+- **Có gì:** Phòng (cảm biến, đèn có xác nhận ACK, nhạc, lệnh gõ), Lịch (hẹn giờ, lịch đèn), Hội thoại (lịch sử hội thoại; kèm màn Môi trường: biểu đồ 24h/7d, CSV), Thêm (cảnh báo, luật tự động, hệ thống và cài đặt trợ lý, Push). Khách chỉ xem; mọi thao tác cần đăng nhập. Cài được thành ứng dụng (PWA), chạy được trong LAN không Internet.
 
 ### Cài đặt (máy vừa clone repo)
 

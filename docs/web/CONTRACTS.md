@@ -94,7 +94,7 @@ Mỗi feature có hai file đã tạo sẵn (stub rỗng); chỉ sửa hai file 
 ```ts
 // src/features/<feature>/nav.ts
 export const navItems: NavItem[] = [
-  { id: 'schedules', label: 'Hẹn giờ', path: '/lich', icon: '◷', tab: 'schedule', order: 20 },
+  { id: 'schedules', label: 'Lịch', path: '/lich', icon: CalendarClock, tab: 'schedule', order: 20 }, // import { CalendarClock } from 'lucide-react'
 ];
 // src/features/<feature>/routes.tsx
 export const routes: FeatureRoute[] = [
@@ -103,8 +103,10 @@ export const routes: FeatureRoute[] = [
 ```
 
 - Kiểu `NavItem`, `FeatureRoute` nằm ở `src/app/featureTypes.ts`. Đường dẫn là tuyệt đối dưới `/app` (router có `basename`).
-- `tab`: `room` · `schedule` · `history` · `more`. Điện thoại có 4 tab Phòng, Lịch, Lịch sử, Thêm; tab chỉ hiện khi có mục thuộc nó (Phòng và Thêm luôn hiện). Tab trỏ tới mục có `order` nhỏ nhất. Mục `tab: 'more'` nằm trong trang `/them`. PC liệt kê mọi mục ở thanh bên, xếp theo `order`.
-- `requiresLogin: true`: khách thấy trạng thái "Cần đăng nhập" kèm nút đăng nhập.
+- `icon`: một icon của `lucide-react` (component, không phải ký tự Unicode/emoji); app vẽ 18 × 18, `strokeWidth` 1,75, trong khung rộng cố định.
+- `tab`: `room` · `schedule` · `history` · `more`. **Một nguồn tên** (`src/app/nav.ts`): tab điện thoại lấy nhãn và icon của mục có `order` nhỏ nhất trong tab, nên điện thoại và thanh bên PC luôn cùng chữ (hiện là Phòng, Lịch, **Hội thoại**, Thêm; không còn "Lịch sử"). Tab chỉ hiện khi có mục thuộc nó (Phòng và Thêm luôn hiện). Mục `tab: 'more'` nằm trong trang `/them`. PC liệt kê mọi mục ở thanh bên, xếp theo `order`. Điện thoại: tab có nhiều màn (Hội thoại, Môi trường) có thanh `.subnav` phía trên trang.
+- `ownerOnly: true`: chỉ tài khoản `role: 'owner'` thấy mục (thanh bên, tab, trang Thêm), ví dụ "Nhật ký" của gói LG. Route vẫn cần tự kiểm quyền (backend trả 403).
+- `requiresLogin: true`: khách thấy trạng thái "Cần đăng nhập" (icon `Lock`) kèm **một** nút Đăng nhập; topbar ẩn nút Đăng nhập của nó ở trang này và ở `/dang-nhap`.
 - **Màn Phòng:** DK đăng ký route `path: '/'`. Khi có route `/`, app tự bỏ màn Tổng quan tạm của NF (`OverviewPage`).
 - Đường dẫn dành riêng: `/dang-nhap`, `/them`.
 
@@ -135,22 +137,33 @@ await cmd.run({ path: `/api/devices/${id}/led`, body: { enabled: true },
 - Mỗi lần `run` là một thao tác mới với `Idempotency-Key` riêng (UUID); khi đang `sending`, lần `run` thứ hai bị từ chối.
 - `not-sent`: trình duyệt offline hoặc máy chủ đã biết là mất, **không gửi gì**. `unconfirmed`: đã gửi nhưng mất phản hồi, hoặc `ACK_TIMEOUT`; nếu có `reconcile` thì tra lại, khớp thì thành `confirmed`. Lệnh không bao giờ tự gửi lại. Riêng 401 thì làm mới token rồi gửi lại **một** lần cùng khóa (lần đầu bị từ chối trước khi chạy).
 - Lỗi ánh xạ theo `code` của PLAN 3.2 (`ApiError.code`, `ApiError.userMessage` tiếng Việt); endpoint cũ chưa có `code` thì suy từ mã trạng thái. Thêm tiếng Việt cho mã mới ở `src/api/errors.ts`.
-- Hiển thị trạng thái bằng `<StatusBadge kind={state} />` (✓ Đã xác nhận · … Đang gửi · ! Chưa xác nhận · × Lỗi · ○ Offline · – Chưa gửi).
+- Hiển thị trạng thái bằng `<StatusBadge kind={state} />` (icon lucide kèm chữ: Đã xác nhận · Đang gửi · Chưa xác nhận · Lỗi · Ngoại tuyến · Trực tuyến · Chưa gửi). Giao diện không dùng chữ "Online/Offline".
 
 **Live** (`src/api/live.ts`): WebSocket `/api/live` (wss khi trang là https); bản tin đầu `{type:'auth', token}` hoặc `{type:'guest'}`. Nối lại sau 1 s, 2 s, 4 s … tối đa 15 s (± 20%). Trong lúc socket đứt đọc HTTP mỗi 5 s (`/api/devices` hoặc `/api/public/devices`). Dữ liệu live đến sau thắng snapshot HTTP đến trễ. Chủ: sau `ready` client lấy cursor bằng `GET /api/live/events` (không `after`), sau mỗi lần nối lại gọi `GET /api/live/events?after=<eventId>`: trả `{ reset:false, events }` thì phát từng sự kiện qua `live.onEvent`; trả `{ reset:true, cursor }` thì tải lại snapshot và gọi `live.onReset` (màn tự tải lại danh sách của mình). Sự kiện trùng `eventId` bị bỏ.
 
 **Phiên** (`src/api/session.ts`): token chỉ ở bộ nhớ; tải lại trang là đăng nhập lại (tạm, BM đổi sang cookie). Một lần refresh dùng chung cho mọi yêu cầu đồng thời; refresh bị từ chối (401) thì phiên kết thúc, lỗi mạng thì giữ phiên. BM chỉ đổi phần bên trong, giữ nguyên `SessionApi`. Đăng xuất hoặc đổi tài khoản: live xóa snapshot riêng tư, đóng socket, nối lại làm khách.
 
-## Giao diện chung (`src/ui`)
+## Giao diện: Tailwind CSS v4, shadcn/ui, lucide (gói UI-A)
 
-`Button`/`LinkButton` (≥ 44 × 44 px), `StatusBadge`, `ScreenState` (bốn trạng thái: `loading`, `empty`, `disconnected`, `forbidden`), `ConnBanner`/`ConnectionPills`, `ToastProvider`/`useToast`, định dạng giờ/số tiếng Việt (`formatTime`, `formatNumber`, ...). Màu và cỡ chữ lấy từ biến CSS trong `src/styles/tokens.css` (sáng/tối theo hệ thống, một màu nhấn); không viết màu cứng, không tải font ngoài. Mọi màn xử lý đủ bốn trạng thái; mỗi trạng thái kèm biểu tượng và chữ.
+Mọi thứ đóng gói cục bộ (`@tailwindcss/vite` khi build): không CDN, không web font (font hệ thống trong `--font`). `check:public` và test "0 yêu cầu ra ngoài" (`e2e/pwa.spec.ts`) phải xanh.
 
-**Mã test cố định:** `conn-server` và `conn-device` (kèm `data-state`), `logout`. Các mã còn lại ở PLAN 3.3 do gói sở hữu màn thêm vào (`led-toggle`, `cmd-state`, ...). Test truy vấn theo role và tên trước.
+- **CSS:** `src/main.tsx` chỉ nạp `src/styles/app.css` (`@import "tailwindcss"`, `tokens.css`, `legacy.css`, `@theme inline`). Thứ tự lớp: theme < base < components (`legacy.css`) < utilities; CSS riêng của feature (`import './x.css'` trong feature) không nằm trong lớp nào nên vẫn thắng.
+- **Token** (`src/styles/tokens.css`, sáng/tối theo hệ thống; `dark:` cũng theo hệ thống): nền trung tính sáng, một màu nhấn xanh mòng két dịu. Dùng lớp Tailwind theo tên shadcn: `bg-background` `text-foreground` `bg-card` `bg-primary text-primary-foreground` `bg-muted` `text-muted-foreground` `bg-accent text-accent-foreground` `border-border` `border-input` `ring-ring` `bg-sidebar`, trạng thái `text-success`/`bg-success-soft`, `text-warning`/`bg-warning-soft`, `text-destructive`/`bg-destructive-soft`, `text-neutral-tone`/`bg-neutral-soft`. Tên cũ (`--bg`, `--surface`, `--surface-2`, `--text`, `--muted` = màu CHỮ phụ, `--accent` = màu nhấn, `--ok`, `--warn`, `--err`, `--off`, `--radius`, `--tap`) vẫn có cho CSS feature cũ. Không viết màu cứng.
+- **Điểm gãy:** `md:` = 900 px (bố cục máy tính: thanh bên, không tab bar), giữ như trước UI-A. Các điểm khác (`sm`, `lg`, ...) là mặc định Tailwind.
+- **Component shadcn** (chép vào repo theo cách của shadcn, import tương đối, không alias `@/`): `src/components/ui/` có `button` (+ `button-variants.ts`), `card` (Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter), `input`, `label`, `badge` (thêm tông `success`/`warning`/`destructive`/`neutral`), `separator`; `src/lib/utils.ts` có `cn()`. Thêm component mới: chép mã shadcn (new-york) vào cùng thư mục, sửa import về `../../lib/utils`; chỉ thêm gói Radix khi component thật sự cần (hiện chỉ `@radix-ui/react-slot`).
+- **Cỡ nút:** máy tính `default` 36 px, `sm` 32 px, `lg` 40 px. Điện thoại và màn cảm ứng (`max-width: 899px` hoặc `pointer: coarse`): mọi `[data-slot="button"]`, `[data-slot="input"]`, `.input` tối thiểu 44 px (quy tắc trong `app.css`). Phần tử tự dựng bằng `buttonVariants` phải có `data-slot="button"`. `bigEnoughTargets` của e2e dùng cùng truy vấn media: 44 px trên điện thoại, 32 px trên máy tính.
+- **Icon:** chỉ `lucide-react` (không ký tự Unicode/emoji làm icon). Menu: 18 × 18, `strokeWidth` 1,75, bọc trong `NavIcon` (`src/app/Layout.tsx`, khung rộng cố định). Trong nút: icon `aria-hidden`, tên nút là chữ.
+- **Khung (`src/app/Layout.tsx`):** `.shell` là flex dọc `min-h-dvh`; topbar dính trên (thương hiệu trái; chip `Máy chủ`/`ESP32` có chấm màu và nút tài khoản bên phải; nút Đăng nhập gọn `sm` outline, ẩn ở `/dang-nhap` và trang khoá); `.banner-stack` nằm đầu cột nội dung (0, 1 hay 2 banner chỉ cao đúng chữ); `<main id="main">` có khung `max-w-6xl` căn giữa; tab bar cố định dưới (điện thoại).
+- **`src/ui`** (API giữ nguyên, nay dựng trên shadcn/Tailwind): `Button`/`LinkButton` (`variant`: `primary` → default, `secondary` → outline, `danger` → destructive, `ghost`; `size`: `default`/`sm`/`lg`/`icon`; vẫn có lớp `btn btn-<variant>` làm móc cho CSS feature, không mang style), `StatusBadge` (icon lucide + chữ; `dot` cho chip kết nối), `ScreenState` (bốn trạng thái, icon lucide `LoaderCircle`/`Inbox`/`CloudOff`/`Lock`), `Banner` (thông báo gọn trong `.banner-stack`), `ConnBanner` ("Đang kết nối lại…" chỉ hiện khi tình trạng đó kéo dài `RECONNECT_BANNER_DELAY_MS` = 1000 ms, "Mất kết nối" hiện ngay), `ConnectionPills`, `ToastProvider`/`useToast`, định dạng giờ/số tiếng Việt (`formatTime`, `formatNumber`, ...). Mọi màn xử lý đủ bốn trạng thái; mỗi trạng thái kèm biểu tượng và chữ.
+- **Lớp cũ** (`src/styles/legacy.css`: `.card`, `.stack`, `.row`, `.grid-2`, `.field`, `.input`, `.badge`, `.metrics`, `.list`, `.subnav`, `.toast`): đã đổi sang token mới để các màn chưa chuyển vẫn đúng. Gói UI-B chuyển từng màn sang Tailwind/shadcn rồi xóa lớp không còn dùng.
+- **Chữ:** toàn tiếng Việt: Trực tuyến/Ngoại tuyến (không "Online/Offline"); e2e `layout.spec.ts` chặn lại.
+
+**Mã test cố định:** `conn-server` và `conn-device` (kèm `data-state`), `logout`, `topbar-login`, `login-card`, `demo-banner`. Các mã còn lại ở PLAN 3.3 do gói sở hữu màn thêm vào (`led-toggle`, `cmd-state`, ...). Test truy vấn theo role và tên trước.
 
 ## E2E
 
 - `e2e/fixtures/test.ts` cung cấp: `sim` (điều khiển ESP32 giả và stub của e2e-server: `setDevice`, `ack`, `sensor`, `freeze`, `reboot`, `reconnect`, `speak`, `ollama`, `bridge`, `info`, `reset` tự chạy trước mỗi test), `openGuest(path?)`, `signIn()` (qua form thật), `expectNoSeriousA11y(label)` (axe, chặn lỗi serious/critical), `shot(name)` (ảnh vào `e2e-screenshots/`, bị git bỏ qua), `cutServer(bool)` (chặn mọi yêu cầu và socket tới backend). Tài khoản giả `OWNER` của e2e nằm cùng file.
 - Backend e2e là `backend/scripts/e2e-server.mjs` (cổng ngẫu nhiên, `WEB_APP_ROOT=app`): `global-setup.ts` khởi động nó, đặt `E2E_BASE_URL` và `E2E_CONTROL_URL`, dừng bằng `POST /stop`. Cách điều khiển nó nằm trọn trong `e2e/support/sim.ts`. Chủ giả: `OWNER` trong `e2e/fixtures/test.ts` (hiển thị là "Chủ nhà").
-- Mỗi spec dùng `test` từ `e2e/fixtures/test.ts`, không mở trang bằng URL tuyệt đối. Kiểm tra bố cục dùng chung ở `e2e/smoke.spec.ts` (không cuộn ngang, đích chạm ≥ 44 px, axe).
+- Mỗi spec dùng `test` từ `e2e/fixtures/test.ts`, không mở trang bằng URL tuyệt đối. Kiểm tra bố cục dùng chung ở `e2e/smoke.spec.ts` (không cuộn ngang, đích chạm ≥ 44 px trên điện thoại / ≥ 32 px trên máy tính, axe) và `e2e/layout.spec.ts` (UI-A, chỉ project 390, tự đặt cửa sổ 1280 × 800 cho phần máy tính: 2 banner không đẩy `<main>`, không cuộn dọc thừa ở trang khoá, nút Đăng nhập topbar, card đăng nhập căn giữa, icon thanh bên thẳng hàng, không còn ký tự icon cũ, nhãn tab = nhãn thanh bên, không chữ Online/Offline).
 - Chạy một lúc một bộ Playwright; tắt Vite/Chromium sau mỗi lượt.
 <!-- FRONTEND:END -->

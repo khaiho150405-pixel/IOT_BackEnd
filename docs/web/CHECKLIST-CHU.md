@@ -40,7 +40,7 @@ Tắt Wi-Fi điện thoại, dùng dữ liệu di động.
 
 ### 4. Đo độ trễ
 - [ ] Mở `<URL tunnel>/app/?do-tre=1`, để chạy đủ 30 sự kiện.
-- [ ] Rút nguồn ESP32, chờ app báo **ESP32: Offline**, rồi cắm lại.
+- [ ] Rút nguồn ESP32, chờ app báo **ESP32: Ngoại tuyến**, rồi cắm lại.
 - **Gửi lại:** ảnh bảng p95 (mục tiêu ≤ 3 giây qua tunnel); ảnh app lúc báo offline và số giây từ lúc rút tới lúc báo.
 
 ## Mức 2 (sau khi gói Push đã merge)

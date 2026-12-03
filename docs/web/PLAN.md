@@ -104,8 +104,8 @@ docs/web/                 CONTRACTS.md, API.md, OPERATIONS.md, ...
 - **`api/http.ts`:** URL tương đối; ánh xạ lỗi theo `code`; tự gắn `Idempotency-Key`. Kết quả lệnh có các trạng thái: `sending` → `confirmed` | `failed` | `unconfirmed` (đã gửi nhưng mất phản hồi, sau đó tra lại trạng thái) | `not-sent` (mất kết nối trước khi gửi). Lệnh không bao giờ tự phát lại.
 - **`api/live.ts`:** chọn WS/WSS theo origin hiện tại. Nối lại có giãn cách. Dữ liệu live mới thắng snapshot HTTP đến trễ. Bù sự kiện bị lỡ bằng cursor. Khi live lỗi mà HTTP còn dùng được thì đọc HTTP mỗi 5 giây. Gửi lại thông tin xác thực sau mỗi lần refresh.
 - **`api/session.ts`:** access token chỉ giữ trong bộ nhớ; refresh chạy một lần và dùng chung cho mọi yêu cầu đồng thời. NF dùng tạm API token hiện có (tải lại trang là phải đăng nhập lại). BM chuyển sang cookie.
-- **Giao diện:** tiếng Việt, font hệ thống (Segoe UI, Roboto, SF; không tải font ngoài). Sáng/tối theo hệ thống. Một màu nhấn, nền trung tính. Trạng thái luôn có biểu tượng kèm chữ: ✓ Đã xác nhận · … Đang gửi · ! Chưa xác nhận · × Lỗi · ○ Offline. Nút chính tối thiểu 44 × 44 px. Mọi màn có bốn trạng thái: đang tải, chưa có dữ liệu, mất kết nối, thiếu quyền. Khách thấy nút "Đăng nhập để điều khiển".
-- **Bố cục:** PC có thanh điều hướng bên, tổng quan hai cột. Điện thoại có 4 tab Phòng, Lịch, Lịch sử, Thêm; đèn, nhạc và ô lệnh nằm ngay ở tab Phòng.
+- **Giao diện:** tiếng Việt, font hệ thống (Segoe UI, Roboto, SF; không tải font ngoài). Sáng/tối theo hệ thống. Một màu nhấn, nền trung tính. Trạng thái luôn có biểu tượng kèm chữ: ✓ Đã xác nhận · … Đang gửi · ! Chưa xác nhận · × Lỗi · ○ Ngoại tuyến. Vùng chạm trên điện thoại tối thiểu 44 × 44 px (máy tính: nút gọn 32–40 px, theo góp ý của chủ 03/12, gói UI-A). Mọi màn có bốn trạng thái: đang tải, chưa có dữ liệu, mất kết nối, thiếu quyền. Khách thấy nút "Đăng nhập để điều khiển".
+- **Bố cục:** PC có thanh điều hướng bên, tổng quan hai cột. Điện thoại có 4 tab Phòng, Lịch, Hội thoại (gồm cả Môi trường), Thêm; tên tab lấy từ mục đầu của tab nên trùng tên ở thanh bên (gói UI-A); đèn, nhạc và ô lệnh nằm ngay ở tab Phòng.
 - **Mã test (`data-testid`):** `conn-server`, `conn-device`, `led-toggle`, `cmd-state`, `track-<id>`, `music-stop`, `text-input`, `text-send`, `chat-item-<id>`, `range-24h`, `range-7d`, `csv-export`, `schedule-save`, `timer-cancel-<id>`, `logout`. Ưu tiên truy vấn theo role và tên.
 
 ### 3.4 SQLite và migration (NB)
@@ -181,7 +181,7 @@ Cỡ gói: **M** vừa, **L** lớn; đều vừa một lượt worker. "Đượ
   5. E2E: fixture đăng nhập chủ/khách; trước khi NB merge thì dựng `e2e-server` giả theo hợp đồng ở 3.5, sau khi NB merge thì rebase và nối vào bản thật.
 - **Xong khi:**
   - Unit: ánh xạ lỗi; vòng đời lệnh (`sending`/`confirmed`/`failed`/`unconfirmed`/`not-sent`); refresh chạy một lần cho nhiều yêu cầu đồng thời; live ưu tiên dữ liệu mới hơn, nối lại, bù bằng cursor, dự phòng HTTP 5 giây.
-  - E2E smoke ở 360/390/1440: khách thấy view công khai, chủ đăng nhập, `conn-server` và `conn-device` đổi đúng khi giả lập ngắt; không cuộn ngang; nút ≥ 44 px; axe không có lỗi nghiêm trọng.
+  - E2E smoke ở 360/390/1440: khách thấy view công khai, chủ đăng nhập, `conn-server` và `conn-device` đổi đúng khi giả lập ngắt; không cuộn ngang; nút ≥ 44 px trên điện thoại (≥ 32 px trên máy tính); axe không có lỗi nghiêm trọng.
 - **Nghiệm thu SPEC 8:** nền cho "E2E responsive".
 
 ### Đợt 1

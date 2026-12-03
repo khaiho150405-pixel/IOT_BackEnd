@@ -50,7 +50,7 @@ Nguồn trong repo gồm `README.md`, `KHOI-DONG-THU-CONG.md`, `HOTSPOT-DEMO.md`
 | **Cảnh báo và tự động hóa** | Xem cảnh báo đang xảy ra, đã phục hồi, lịch sử và quyền Push từng điện thoại. Tạo luật qua ba bước Chọn điều kiện → Chọn hành động → Xem trước. Ví dụ chỉ bật đèn khi độ ẩm vượt ngưỡng đủ lâu. Dòng kết quả cho biết luật nào chạy, lúc nào, đèn có xác nhận hay không. |
 | **Hệ thống và trợ lý** | Trạng thái Ollama, model sẵn sàng, voice bridge, CPU/RAM laptop, GPU nếu đo được; thời gian nhận dạng, LLM, TTS của lượt gần nhất. Chủ đổi tên gọi để đánh thức, giọng, Qwen/Gemini, lựa chọn dự phòng và ngưỡng. Sau lưu, hiển thị giá trị đang có hiệu lực; lượt đang chạy dùng cấu hình đã chụp lúc bắt đầu. |
 
-PC dùng thanh điều hướng bên, tổng quan hai cột. Điện thoại có bốn mục **Phòng, Lịch, Lịch sử, Thêm**; đèn, nhạc và ô lệnh nằm ngay ở Phòng. Nút chính tối thiểu 44 × 44 px, biểu đồ có bảng số thay thế, trạng thái luôn kèm chữ. Các màn có trạng thái đang tải, chưa có dữ liệu, mất kết nối và thiếu quyền. Khách có nút “Đăng nhập để điều khiển”.
+PC dùng thanh điều hướng bên, tổng quan hai cột. Điện thoại có bốn mục **Phòng, Lịch, Hội thoại, Thêm** (tab Hội thoại gồm cả Môi trường); đèn, nhạc và ô lệnh nằm ngay ở Phòng. Vùng chạm trên điện thoại tối thiểu 44 × 44 px (máy tính dùng nút gọn 32–40 px), biểu đồ có bảng số thay thế, trạng thái luôn kèm chữ. Các màn có trạng thái đang tải, chưa có dữ liệu, mất kết nối và thiếu quyền. Khách có nút “Đăng nhập để điều khiển”.
 
 ## 5. Hợp đồng API
 
