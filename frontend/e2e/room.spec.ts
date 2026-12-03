@@ -31,6 +31,19 @@ const rowsEqualHeight = async (page: Page) => {
   return cells;
 };
 
+/**
+ * Empty space under the last element of each card body (px). Cards stretch to their row, so a card
+ * much shorter than its neighbour shows a gap under its buttons (owner review: Đèn, Nhạc at 1280).
+ */
+const cardGaps = (page: Page) => page.getByTestId('room-grid').evaluate(grid => Object.fromEntries(
+  [...grid.querySelectorAll<HTMLElement>(':scope > section')].flatMap(section => {
+    const body = section.querySelector<HTMLElement>('[data-slot="card-content"]');
+    const last = body?.lastElementChild;
+    if (!body || body.hidden || !last) return [];
+    return [[section.getAttribute('aria-labelledby') ?? '?', Math.round(body.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom)]];
+  }),
+));
+
 test.describe('Phòng: khách', () => {
   test('thấy cảm biến, mẫu cuối và nút đăng nhập, không thấy chẩn đoán hay điều khiển', async ({ page, openGuest }) => {
     await openGuest();
@@ -165,6 +178,18 @@ test.describe('Phòng: bố cục (góp ý 03/12)', () => {
       expect(byName.get('diag-title')!.height).toBeLessThan(byName.get('room-title')!.height);
       await noHorizontalScroll(page);
       await bigEnoughTargets(page);
+    });
+
+    test('chủ: Đèn và Nhạc không còn khoảng trống dưới nút; Đèn có dòng "Lần đổi gần nhất"', async ({ page, openGuest, signIn }) => {
+      await openGuest();
+      await signIn();
+      await expect(page.getByTestId('track-nhac-nen')).toBeVisible();
+      await expect(page.getByTestId('led-changed')).toHaveText(/^(Lần đổi gần nhất: .+|Chưa có thay đổi)$/);
+      const gaps = await cardGaps(page);
+      for (const name of ['led-title', 'music-title', 'text-title', 'room-title']) {
+        expect(gaps[name], `${name}: ${JSON.stringify(gaps)}`).toBeDefined();
+        expect(gaps[name]!, `${name}: ${JSON.stringify(gaps)}`).toBeLessThanOrEqual(40);
+      }
     });
   });
 });

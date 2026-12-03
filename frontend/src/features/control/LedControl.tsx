@@ -1,14 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
-import { Lightbulb, Power } from 'lucide-react';
+import { History, Lightbulb, Power } from 'lucide-react';
 import { useConnection, useHttp } from '../../api/services';
 import type { DeviceView } from '../../api/types';
 import { useCommand } from '../../api/useCommand';
-import { Button } from '../../ui';
+import { Button, formatDateTime, formatTime } from '../../ui';
 import { CommandStatus } from './CommandStatus';
 import { controlLock } from './lock';
 import { SectionCard } from './SectionCard';
 
 const DONE_VISIBLE_MS = 6000;
+
+/**
+ * "Lần đổi gần nhất": when the backend last got the board's ACK for a lamp change made through the
+ * web (button, schedule, rule; `ledAckAt`, kept in memory since the server started). Today: time only.
+ */
+export function lastChangeText(at: string | null | undefined, now = new Date()): string {
+  if (!at) return 'Chưa có thay đổi';
+  const date = new Date(at);
+  if (Number.isNaN(date.getTime())) return 'Chưa có thay đổi';
+  return `Lần đổi gần nhất: ${date.toDateString() === now.toDateString() ? formatTime(date) : formatDateTime(date)}`;
+}
 
 /**
  * The lamp. The shown state is the board's (from the live snapshot): a click goes "Đang gửi",
@@ -63,7 +74,13 @@ export function LedControl({ device, className }: { device: DeviceView; classNam
   const lock = sending ? null : controlLock(connection, device);
   return (
     <SectionCard titleId="led-title" title="Đèn" icon={Lightbulb} className={className}
-      description="Trạng thái theo ESP32: chỉ đổi khi ESP32 xác nhận.">
+      description="Trạng thái theo ESP32: chỉ đổi khi ESP32 xác nhận."
+      footer={(
+        <p className="flex items-center gap-1.5" data-testid="led-changed">
+          <History aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1.75} />
+          {lastChangeText(device.ledAckAt)}
+        </p>
+      )}>
       <Button
         data-testid="led-toggle" role="switch" aria-checked={enabled === true} variant={enabled === true ? 'primary' : 'secondary'} block
         disabled={!!lock || sending} onClick={() => { void toggle(); }}

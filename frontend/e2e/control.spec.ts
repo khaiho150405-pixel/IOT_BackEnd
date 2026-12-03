@@ -15,6 +15,8 @@ test.describe('Đèn', () => {
     await expect(toggle).toHaveAttribute('aria-checked', String(!before));
     await expect(page.getByTestId('room-led')).toHaveText(word(!before));
     await expect(page.getByTestId('cmd-state')).toHaveAttribute('data-state', 'confirmed');
+    // Card footer: time of the last confirmed change (the backend's LED ACK time).
+    await expect(page.getByTestId('led-changed')).toHaveText(/^Lần đổi gần nhất: \d{2}:\d{2}:\d{2}$/);
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-checked', String(before), { timeout: 15_000 });
   });

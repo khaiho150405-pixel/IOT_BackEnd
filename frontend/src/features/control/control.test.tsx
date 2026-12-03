@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { ControlPanel } from './ControlPanel';
-import { LedControl } from './LedControl';
+import { LedControl, lastChangeText } from './LedControl';
 import { MusicControl } from './MusicControl';
 import { TextCommand } from './TextCommand';
 import { controlLock } from './lock';
@@ -43,6 +43,16 @@ describe('controlLock: one sentence per cause', () => {
 });
 
 describe('LedControl', () => {
+  it('shows "Lần đổi gần nhất" from the last LED ACK, or "Chưa có thay đổi" without one', () => {
+    const now = new Date(2026, 11, 3, 14, 30, 0);
+    expect(lastChangeText(null, now)).toBe('Chưa có thay đổi');
+    expect(lastChangeText(undefined, now)).toBe('Chưa có thay đổi');
+    expect(lastChangeText(new Date(2026, 11, 3, 14, 20, 5).toISOString(), now)).toBe('Lần đổi gần nhất: 14:20:05');
+    expect(lastChangeText(new Date(2026, 11, 2, 9, 5, 0).toISOString(), now)).toBe('Lần đổi gần nhất: 09:05 02-12');
+    setup().renderUi(<LedControl device={device({ ledAckAt: null })} />);
+    expect(screen.getByTestId('led-changed')).toHaveTextContent('Chưa có thay đổi');
+  });
+
   it('goes "Đang gửi" first and only then "Đã xác nhận", sending the target state with an Idempotency-Key', async () => {
     const pending = deferred();
     const ctx = setup({ fetch: () => pending.promise });

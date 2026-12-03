@@ -46,14 +46,17 @@ export function TextCommand({ device, className }: { device: DeviceView; classNa
             placeholder="Ví dụ: bật đèn" disabled={!!lock} onChange={e => setText(e.target.value)} aria-describedby="text-count"
             aria-invalid={length > MAX_CHARS || undefined}
           />
+        </div>
+        {/* Counter and send button share one line, so this card is about as tall as Nhạc beside it (1280 bento). */}
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <span id="text-count" className={cn('text-xs tabular-nums', length > MAX_CHARS ? 'font-medium text-destructive' : 'text-muted-foreground')}>
             {length}/{MAX_CHARS} ký tự
           </span>
+          <Button type="submit" data-testid="text-send" variant="primary" className="min-w-32" disabled={invalid || !!lock || sending}>
+            <SendHorizontal aria-hidden="true" />
+            {sending ? 'Đang gửi…' : 'Gửi lệnh'}
+          </Button>
         </div>
-        <Button type="submit" data-testid="text-send" variant="primary" disabled={invalid || !!lock || sending}>
-          <SendHorizontal aria-hidden="true" />
-          {sending ? 'Đang gửi…' : 'Gửi lệnh'}
-        </Button>
       </form>
       {lock && <p className="text-sm text-muted-foreground" data-testid="text-lock">{lock}</p>}
       <CommandStatus state={command.state} error={command.error} testId="text-state" what="câu lệnh" />
