@@ -1,0 +1,18 @@
+{
+  "name": "aiot-smart-room",
+  "private": true,
+  "description": "Script chung cho backend/ và frontend/ (không dùng workspaces).",
+  "scripts": {
+    "check": "node scripts/check-all.mjs",
+    "check:full": "node scripts/check-all.mjs --all-sizes",
+    "check:public": "node scripts/check-public.mjs",
+    "lint": "node scripts/check-all.mjs --only=lint",
+    "typecheck": "node scripts/check-all.mjs --only=typecheck",
+    "test": "node scripts/check-all.mjs --only=unit",
+    "build": "node scripts/check-all.mjs --only=build",
+    "e2e": "node scripts/check-all.mjs --only=e2e",
+    "e2e:server": "node backend/scripts/e2e-server.mjs",
+    "sim:esp32": "npm --prefix backend run sim:esp32",
+    "demo": "node scripts/demo.mjs"
+  }
+}

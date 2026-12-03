@@ -253,7 +253,11 @@ test('local fallback voice audio is not cached, Edge audio is', async t => {
 test('local provider asks to repeat badly recognised speech instead of guessing', async t => {
   const qwen = useLocalModel(t);
   const ai = new AiotService(), signal = new AbortController().signal;
-  let confidence = 0.5;
+  // Whisper small (default model) gates at 0.45; PhoWhisper keeps 0.6.
+  const savedModel = process.env.LOCAL_WHISPER_MODEL;
+  t.after(() => { if (savedModel === undefined) delete process.env.LOCAL_WHISPER_MODEL; else process.env.LOCAL_WHISPER_MODEL = savedModel; });
+  delete process.env.LOCAL_WHISPER_MODEL;
+  let confidence = 0.4;
   globalThis.fetch = async (url: any, init?: any) => {
     if (String(url).endsWith('/transcribe')) {
       return new Response(JSON.stringify({ text: 'ó con so sánh với lại cùng người lái', language: 'vi', confidence }));
@@ -265,9 +269,15 @@ test('local provider asks to repeat badly recognised speech instead of guessing'
   assert.equal(low.intent, 'chat');
   assert.equal(low.reply, 'Dạ em nghe chưa rõ, đại ca nói lại giúp em nhé.');
   assert.equal(qwen.calls, 0, 'garbled speech never reaches the command classifier');
+  confidence = 0.56; // live Whisper-small score of a correct "Alo"
+  await ai.analyze(Buffer.alloc(3200), undefined, [], [], signal);
+  assert.equal(qwen.calls, 1, 'typical Whisper-small confidence is analysed by Qwen');
+  process.env.LOCAL_WHISPER_MODEL = '../models/phowhisper-base-ct2';
+  const strict = await ai.analyze(Buffer.alloc(3200), undefined, [], [], signal);
+  assert.equal(strict.reply, 'Dạ em nghe chưa rõ, đại ca nói lại giúp em nhé.', 'PhoWhisper keeps the 0.6 gate');
   confidence = 0.95;
   await ai.analyze(Buffer.alloc(3200), undefined, [], [], signal);
-  assert.equal(qwen.calls, 1, 'confident speech is analysed by Qwen');
+  assert.equal(qwen.calls, 2, 'confident speech is analysed by Qwen');
 });
 
 test('spoken arithmetic is answered exactly, including misheard operator words', async t => {
@@ -339,6 +349,10 @@ test('assistant name is recognised at the start or end and removed from the requ
     assert.deepEqual(ai.stripWakeWord('đã nghe được nhiều chưa trả lý ơi.'), { found: true, request: 'đã nghe được nhiều chưa' });
     assert.deepEqual(ai.stripWakeWord('trợ ly ơi.'), { found: true, request: '' });
     assert.deepEqual(ai.stripWakeWord('cả lê ơi một phần một cũng mấy.'), { found: true, request: 'một phần một cũng mấy.' });
+    // Live: "Trợ lý ơi" heard as "trả lời ơi".
+    assert.deepEqual(ai.stripWakeWord('trả lời ơi.'), { found: true, request: '' });
+    assert.deepEqual(ai.stripWakeWord('trả lời ơi mấy giờ rồi.'), { found: true, request: 'mấy giờ rồi.' });
+    assert.equal(ai.stripWakeWord('trả lời đi em').found, false, 'without "ơi" it is an ordinary request');
     // Without a clear call a misheard first syllable is not enough.
     assert.equal(ai.stripWakeWord('xử lý xong rồi').found, false);
     assert.equal(ai.stripWakeWord('quản lý nói gì').found, false);

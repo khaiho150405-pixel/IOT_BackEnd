@@ -7,6 +7,9 @@ import {
   AuditLog, AuditSource, Device, Permission, RefreshToken, Role, Room, User, authEntities,
 } from './entities';
 import { hashPassword, randomToken, sha256, signJwt, verifyJwt, verifyPassword } from './crypto';
+import { webEntities } from '../web/db/registry';
+import { runWebMigrations } from '../web/db/migrate';
+import { atomicSaver } from '../web/db/atomic-save';
 
 export type Action =
   | 'device:view' | 'device:control' | 'device:chat'   // per device
@@ -41,16 +44,37 @@ const MAX_FAILURES = 5, FAILURE_WINDOW_MS = 15 * 60_000, LOCK_MS = 5 * 60_000;
 // Per address, across all usernames: stops guessing passwords by rotating usernames.
 const MAX_IP_FAILURES = 20, IP_LOCK_MS = 15 * 60_000, MAX_TRACKED = 10_000;
 type FailureEntry = { count: number; first: number; lockedUntil: number };
+/** A sign-in ended: one family (logout, token reuse) or every session of the user (familyId null). */
+export interface SessionRevoked { userId: string; familyId: string | null; reason: 'logout' | 'reuse' | 'account' }
 
 @Injectable()
 export class AuthService implements OnModuleInit, OnModuleDestroy {
   private db!: DataSource;
   private secret = '';
   private readyPromise?: Promise<void>;
+  private saver?: ReturnType<typeof atomicSaver>;
   private failures = new Map<string, FailureEntry>();
   private ipFailures = new Map<string, FailureEntry>();
   private readonly accessTtl = Number(process.env.AUTH_ACCESS_TTL_S || 900);           // 15 min
   private readonly refreshTtl = Number(process.env.AUTH_REFRESH_TTL_S || 30 * 86400);  // 30 days
+  /** Upper bound of the window after a rotation in which a web session may repeat it (see refresh). */
+  private readonly refreshGraceMs = Number(process.env.AUTH_REFRESH_GRACE_MS || 10_000);
+  private rotations = new Map<string, { userAgent: string; result: Promise<Tokens>; doneAt?: number }>();
+  private revokedListeners = new Set<(event: SessionRevoked) => void>();
+
+  /** Called when sign-ins end (LiveHub closes their live sockets). */
+  onSessionRevoked(listener: (event: SessionRevoked) => void): () => void {
+    this.revokedListeners.add(listener);
+    return () => { this.revokedListeners.delete(listener); };
+  }
+  private emitRevoked(event: SessionRevoked) {
+    for (const listener of this.revokedListeners) {
+      try { listener(event); } catch (error) { console.warn(`[Auth] session listener failed: ${(error as Error).message}`); }
+    }
+  }
+
+  /** Refresh token lifetime in seconds (the web session cookie lives as long). */
+  refreshTtlSeconds() { return this.refreshTtl; }
 
   async onModuleInit() { await this.ready(); }
 
@@ -61,11 +85,14 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       const file = process.env.AUTH_DB_FILE || join(process.cwd(), 'data', 'aiot.sqlite');
       const memory = !postgres && file === ':memory:';
       if (!postgres && !memory) mkdirSync(dirname(file), { recursive: true });
+      // SQLite schema is versioned (web/db/migrations); PostgreSQL keeps synchronize.
       this.db = new DataSource(postgres ?
-        { type: 'postgres', url: process.env.DATABASE_URL, entities: authEntities(true), synchronize: true } :
-        { type: 'sqljs', entities: authEntities(false), synchronize: true,
-          ...(memory ? {} : { location: file, autoSave: true }) });
+        { type: 'postgres', url: process.env.DATABASE_URL, entities: [...authEntities(true), ...webEntities(true)], synchronize: true } :
+        { type: 'sqljs', entities: [...authEntities(false), ...webEntities(false)], synchronize: false,
+          // Saves replace the file whole (temp file + rename): a stop mid-save never empties the database.
+          ...(memory ? {} : { location: file, autoSave: true, autoSaveCallback: this.saver = atomicSaver(file) }) });
       await this.db.initialize();
+      if (!postgres) await runWebMigrations(this.db, memory ? undefined : file);
       this.secret = this.loadSecret(memory || postgres ? undefined : join(dirname(file), 'auth-secret'));
       await this.unifyAccounts();
       await this.bootstrapOwnerFromEnv();
@@ -73,7 +100,11 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     })();
     return this.readyPromise;
   }
-  async onModuleDestroy() { if (this.db?.isInitialized) await this.db.destroy(); }
+  async onModuleDestroy() {
+    // Shutting down (Ctrl+C, restart): let the last save reach the disk before closing.
+    await this.saver?.flush();
+    if (this.db?.isInitialized) await this.db.destroy();
+  }
 
   /** Shared database for other stores (sensor history); dir is the data folder (undefined in memory/PostgreSQL). */
   async storage(): Promise<{ db: DataSource; dir?: string }> {
@@ -182,44 +213,91 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     return user.active && (!user.expiresAt || new Date(user.expiresAt).getTime() > Date.now());
   }
 
-  private async issueTokens(user: User, userAgent: string): Promise<Tokens> {
+  /** A new sign-in starts a family; rotation keeps it. The access token names it (sid). */
+  private async issueTokens(user: User, userAgent: string, familyId: string = randomUUID()): Promise<Tokens> {
     const refreshToken = randomToken(32);
     await this.refreshTokens().insert({
       id: randomUUID(), userId: user.id, tokenHash: sha256(refreshToken),
       expiresAt: new Date(Date.now() + this.refreshTtl * 1000), createdAt: new Date(), revokedAt: null,
-      userAgent: String(userAgent).slice(0, 200),
+      userAgent: String(userAgent).slice(0, 200), familyId,
     });
     return {
-      accessToken: signJwt({ sub: user.id, role: user.role, tv: user.tokenVersion }, this.secret, this.accessTtl),
+      accessToken: signJwt({ sub: user.id, role: user.role, tv: user.tokenVersion, sid: familyId }, this.secret, this.accessTtl),
       refreshToken, expiresIn: this.accessTtl, user: this.publicUser(user),
     };
   }
 
-  /** Rotates the refresh token. Presenting an already-used token revokes the whole family (theft). */
-  async refresh(refreshToken: string, userAgent = ''): Promise<Tokens> {
+  /**
+   * Rotates the refresh token. Presenting an already-used token revokes the whole family (theft),
+   * except a concurrent refresh: a request with the same token that arrives while the first
+   * rotation is running, or (web sessions: graceMs) shortly after it from the same browser,
+   * gets the same new tokens. One refresh rotates once.
+   */
+  async refresh(refreshToken: string, userAgent = '', options: { graceMs?: number } = {}): Promise<Tokens> {
+    if (typeof refreshToken !== 'string' || !refreshToken) throw new AuthError(401, 'Phiên đăng nhập không hợp lệ.');
+    const hash = sha256(refreshToken);
+    const now = Date.now();
+    for (const [key, entry] of this.rotations) if (entry.doneAt && now - entry.doneAt >= this.refreshGraceMs) this.rotations.delete(key);
+    const recent = this.rotations.get(hash);
+    if (recent && recent.userAgent === String(userAgent) &&
+        (!recent.doneAt || now - recent.doneAt < Math.min(options.graceMs ?? 0, this.refreshGraceMs))) return recent.result;
+    const entry: { userAgent: string; result: Promise<Tokens>; doneAt?: number } = { userAgent: String(userAgent), result: this.rotate(hash, String(userAgent)) };
+    this.rotations.set(hash, entry);
+    entry.result.then(() => { entry.doneAt = Date.now(); },
+      () => { if (this.rotations.get(hash) === entry) this.rotations.delete(hash); });
+    return entry.result;
+  }
+
+  private async rotate(hash: string, userAgent: string): Promise<Tokens> {
     await this.ready();
-    const row = typeof refreshToken === 'string' ?
-      await this.refreshTokens().findOneBy({ tokenHash: sha256(refreshToken) }) : null;
+    const row = await this.refreshTokens().findOneBy({ tokenHash: hash });
     if (!row) throw new AuthError(401, 'Phiên đăng nhập không hợp lệ.');
     if (row.revokedAt) {
-      await this.revokeAllRefreshTokens(row.userId);
+      await this.revokeFamily(row, 'reuse');
       throw new AuthError(401, 'Phiên đăng nhập đã bị thu hồi. Hãy đăng nhập lại.');
     }
     if (new Date(row.expiresAt).getTime() <= Date.now()) throw new AuthError(401, 'Phiên đăng nhập đã hết hạn.');
     const user = await this.users().findOneBy({ id: row.userId });
     if (!user || !this.isUsable(user)) throw new AuthError(403, 'Tài khoản đã bị khóa hoặc hết hạn.');
     await this.refreshTokens().update({ id: row.id }, { revokedAt: new Date() });
-    return this.issueTokens(user, userAgent);
+    return this.issueTokens(user, userAgent, row.familyId ?? row.id);
   }
 
-  async logout(refreshToken: string) {
+  /** Ends the sign-in this refresh token belongs to (its whole family). Returns whose it was, if known. */
+  async logout(refreshToken: string): Promise<{ userId: string; username: string; familyId: string } | undefined> {
     await this.ready();
-    if (typeof refreshToken !== 'string') return;
-    await this.refreshTokens().update({ tokenHash: sha256(refreshToken), revokedAt: IsNull() }, { revokedAt: new Date() });
+    if (typeof refreshToken !== 'string' || !refreshToken) return undefined;
+    const row = await this.refreshTokens().findOneBy({ tokenHash: sha256(refreshToken) });
+    if (!row) return undefined;
+    const active = await this.familyActive(row.familyId ?? row.id) || !row.revokedAt;
+    await this.revokeFamily(row, 'logout');
+    if (!active) return undefined;
+    const user = await this.users().findOneBy({ id: row.userId });
+    return { userId: row.userId, username: user?.username ?? '?', familyId: row.familyId ?? row.id };
   }
 
-  private async revokeAllRefreshTokens(userId: string) {
+  /** Revokes a row's family; a row from before families existed stands for every session of its user. */
+  private async revokeFamily(row: RefreshToken, reason: SessionRevoked['reason']) {
+    if (!row.familyId) { await this.revokeAllRefreshTokens(row.userId, reason); return; }
+    const now = new Date();
+    await this.refreshTokens().update({ familyId: row.familyId, revokedAt: IsNull() }, { revokedAt: now });
+    await this.refreshTokens().update({ id: row.familyId, revokedAt: IsNull() }, { revokedAt: now });
+    this.emitRevoked({ userId: row.userId, familyId: row.familyId, reason });
+  }
+
+  private async revokeAllRefreshTokens(userId: string, reason: SessionRevoked['reason'] = 'account') {
     await this.refreshTokens().update({ userId, revokedAt: IsNull() }, { revokedAt: new Date() });
+    this.emitRevoked({ userId, familyId: null, reason });
+  }
+
+  private async familyActive(familyId: string): Promise<boolean> {
+    return await this.refreshTokens().countBy({ familyId, revokedAt: IsNull() }) > 0;
+  }
+
+  /** Sign-in (refresh token family) of a valid access token; familyId is absent in older tokens. */
+  sessionOf(accessToken?: string): { userId: string; familyId?: string } | undefined {
+    const claims = accessToken && this.secret ? verifyJwt(accessToken, this.secret) : undefined;
+    return claims ? { userId: claims.sub, familyId: claims.sid } : undefined;
   }
 
   /** Validates an access token against the current account (active, not expired, same token version). */
@@ -229,6 +307,8 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     if (!claims) return undefined;
     const user = await this.users().findOneBy({ id: claims.sub });
     if (!user || !this.isUsable(user) || user.tokenVersion !== claims.tv) return undefined;
+    // Logout ends the access tokens of that sign-in too, not only its refresh token.
+    if (claims.sid && !await this.familyActive(claims.sid)) return undefined;
     return this.authUser(user);
   }
 
@@ -358,7 +438,8 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       if (input.roomId && !await this.rooms().findOneBy({ id: input.roomId })) throw new AuthError(404, 'Không tìm thấy phòng.');
       changes.roomId = input.roomId || null;
     }
-    await this.devices().update({ id }, changes);
+    // TypeORM rejects an UPDATE without columns (was a 500 for an empty body).
+    if (Object.keys(changes).length) await this.devices().update({ id }, changes);
     return { ...device, ...changes };
   }
   async listRooms(): Promise<Room[]> { await this.ready(); return this.rooms().find({ order: { createdAt: 'ASC' } }); }
@@ -375,6 +456,13 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
 
   // ---------------------------------------------------------------- audit
 
+  private auditListeners = new Set<(entry: AuditInput) => void>();
+  /** Called after each audit entry is written (Nhật ký: live notice, ACK timeouts of the device tab). */
+  onAudit(listener: (entry: AuditInput) => void): () => void {
+    this.auditListeners.add(listener);
+    return () => { this.auditListeners.delete(listener); };
+  }
+
   async audit(entry: AuditInput) {
     try {
       await this.ready();
@@ -386,6 +474,9 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       });
     } catch (error) {
       console.warn(`[Auth] Audit write failed: ${(error as Error).message}`);
+    }
+    for (const listener of this.auditListeners) {
+      try { listener(entry); } catch (error) { console.warn(`[Auth] audit listener failed: ${(error as Error).message}`); }
     }
   }
   async listAudit(_user: AuthUser, limit = 100): Promise<AuditLog[]> {

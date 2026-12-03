@@ -17,6 +17,13 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $backend = Join-Path $root 'backend'
+# Watch the port the backend really listens on (PORT in backend\.env), unless -Port was given:
+# a fixed 3100 never saw a backend configured for 3000, so it never announced or started the tunnel.
+if (!$PSBoundParameters.ContainsKey('Port')) {
+    $envLine = Get-Content -LiteralPath (Join-Path $backend '.env') -ErrorAction SilentlyContinue |
+        Where-Object { $_ -match '^\s*PORT\s*=\s*(\d+)\s*$' } | Select-Object -Last 1
+    if ($envLine -match '(\d+)\s*$') { $Port = [int]$Matches[1] }
+}
 $logs = Join-Path $backend 'logs'
 New-Item -ItemType Directory -Force -Path $logs | Out-Null
 $namedConfig = Join-Path $root 'backend\data\cloudflared\config.yml'

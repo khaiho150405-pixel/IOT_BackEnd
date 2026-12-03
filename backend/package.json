@@ -6,7 +6,12 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/src/main.js",
     "dev": "tsx src/main.ts",
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test \"test/**/*.test.ts\"",
+    "test:e2e": "tsx --test --test-concurrency=1 \"test/e2e/*.e2e.ts\"",
+    "lint": "eslint -c ../scripts/eslint.backend.mjs .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "sim:esp32": "tsx test/support/esp32-sim.ts",
+    "e2e:server": "node scripts/e2e-server.mjs"
   },
   "engines": {
     "node": ">=22"
@@ -17,6 +22,7 @@
     "@nestjs/core": "^11.1.0",
     "@nestjs/platform-express": "^11.1.0",
     "aedes": "^1.2.0",
+    "cookie-parser": "^1.4.7",
     "dotenv": "^17.0.0",
     "mqtt": "^5.16.1",
     "multicast-dns": "^7.2.5",
@@ -26,15 +32,20 @@
     "rxjs": "^7.8.2",
     "sql.js": "^1.13.0",
     "typeorm": "^0.3.25",
+    "web-push": "^4.0.0",
     "ws": "^8.18.3",
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "@types/cookie-parser": "^1.4.10",
     "@types/multicast-dns": "^7.2.4",
     "@types/node": "^24.0.0",
     "@types/node-forge": "^1.3.11",
+    "@types/web-push": "^3.6.4",
     "@types/ws": "^8.18.1",
+    "eslint": "^10.16.0",
     "tsx": "^4.20.0",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "typescript-eslint": "^8.74.0"
   }
 }

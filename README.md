@@ -16,6 +16,8 @@ ESP32-S3 ──WebSocket (PCM 16 kHz)──▶ Backend NestJS (cổng 3100)
 Mỗi lượt hội thoại: nói một câu, dừng ~1 giây; hệ thống nhận dạng (~1 s), Qwen phân tích (~0,7–2,5 s), rồi ESP32 nói câu trả lời (tổng ~2,5–4 s). Qwen phân loại câu thành trò chuyện, bật/tắt đèn, hỏi nhiệt độ/độ ẩm, phát/dừng nhạc; code kiểm tra lại quyết định (số đo luôn lấy từ cảm biến, lệnh đèn phải có động từ bật/tắt, chỉ phát bài có thật). Phép tính nói ("một cộng một bằng mấy") được giải chính xác bằng code. Hội thoại theo lượt (half-duplex): chưa có wake word và khử tiếng vọng.
 
 > Hướng dẫn rút gọn để bật/tắt hằng ngày: [KHOI-DONG-THU-CONG.md](KHOI-DONG-THU-CONG.md).
+>
+> Chỉ muốn xem thử web app, không có mạch: `npm install --prefix backend`, `npm install --prefix frontend`, rồi `npm run demo` (mục [Web app](#web-app-app)).
 
 ## Cấu trúc thư mục
 
@@ -190,6 +192,43 @@ Cấp nguồn ESP32: log hiện `Device hello accepted: <MAC>`, OLED hiện `Lis
 
 Trên điện thoại cùng mạng: xem mục **Dùng trên điện thoại** bên dưới.
 
+## Web app (`/app/`)
+
+Giao diện mới cho chủ và khách, thay `dashboard.html`/`mobile.html` (vẫn giữ để quay lui). Mở `http://localhost:3100/` trên laptop hoặc `https://aiot.local:3443/` trên điện thoại; `/`, `/dashboard`, `/mobile` tự chuyển tới `/app/`.
+
+- **Có gì:** Phòng (cảm biến, đèn có xác nhận ACK, nhạc, lệnh gõ), Lịch (hẹn giờ, lịch đèn), Hội thoại (lịch sử hội thoại; kèm màn Môi trường: biểu đồ 24h/7d, CSV), Thêm (cảnh báo, luật tự động, hệ thống và cài đặt trợ lý, Push). Khách chỉ xem; mọi thao tác cần đăng nhập. Cài được thành ứng dụng (PWA), chạy được trong LAN không Internet.
+
+### Cài đặt (máy vừa clone repo)
+
+1. **Node.js 22 trở lên** (`node -v`; bản LTS ở nodejs.org).
+2. **Cài thư viện** ở thư mục gốc repo: `npm install --prefix backend` rồi `npm install --prefix frontend`.
+3. **Build** (không bắt buộc): `npm run build` ở thư mục gốc (frontend vào `backend/public/app`, backend vào `backend/dist`). `npm run demo` và `Khoi-dong-AIoT.bat` tự build khi chưa có bản build hoặc mã nguồn mới hơn.
+
+### Xem thử không cần mạch: `npm run demo`
+
+```powershell
+npm run demo
+```
+
+- Chạy backend thật với **ESP32 giả lập** (gửi nhiệt độ/độ ẩm, xác nhận bật/tắt đèn, phát nhạc mẫu), Ollama giả và voice bridge giả: **không cần** mạch, Ollama, Python/PhoWhisper hay `backend/.env`.
+- Mở `https://localhost:3543/app/` (trình duyệt báo chứng chỉ tự ký: Nâng cao → Tiếp tục) hoặc `http://localhost:3200/app/`. Máy khác cùng Wi-Fi: `https://<IP laptop>:3543/app/` (cửa sổ demo in sẵn địa chỉ).
+- **Tài khoản demo: `demo` / `demo1234`.** Chỉ có trong dữ liệu demo, **không dùng cho máy thật**. Giao diện có dải "Chế độ demo: thiết bị giả lập".
+- Dữ liệu mẫu (7 ngày cảm biến, hội thoại, lịch đèn, hẹn giờ, luật, cảnh báo) nằm riêng ở `backend/.demo/` (git bỏ qua); demo không đọc hay ghi `backend/data/`. Cổng riêng 3200/3543, không MQTT, không mDNS, nên chạy song song được với hệ thống thật (3100/3443/1883).
+- Tắt: `Ctrl+C`. Chạy lại giữ nguyên dữ liệu; làm lại từ đầu: `npm run demo -- --reset`. Cổng bận (demo khác đang chạy): tắt nó, hoặc `npm run demo -- --port 3201 --https-port 3544`.
+
+### Chạy thật với mạch
+
+- Cài máy AI worker theo mục 1 (Ollama, PhoWhisper, `backend/.env`), nạp firmware theo mục 3.
+- Bấm đúp `Khoi-dong-AIoT.bat` như trước: nó tự build web app và backend khi cần (máy mới clone chưa có thư viện thì tự `npm ci`), build lỗi thì vẫn chạy bản cũ. Mở `http://localhost:3100/` (tự chuyển tới `/app/`), điện thoại `https://aiot.local:3443/`. Lần đầu tạo tài khoản chủ trên chính laptop.
+- Máy đang có dữ liệu: **sao lưu `backend/data/aiot.sqlite`** trước lần chạy đầu bản mới. Từng lệnh (kể cả build tay): `KHOI-DONG-THU-CONG.md`, mục "Cập nhật lên bản web app mới".
+- Biến `.env` mới của web app (`WEB_APP_ROOT`, `VAPID_SUBJECT`, `WEB_ALLOWED_ORIGINS`...): `backend/.env.example`, mục "Web app". **Quay lui:** `WEB_APP_ROOT=legacy` trong `backend/.env`, khởi động lại.
+- Vận hành (LAN không Internet, tunnel, PWA, Push, đọc trạng thái): `docs/web/OPERATIONS.md`. Kiểm tay trên phần cứng thật: `docs/web/CHECKLIST-CHU.md`.
+
+### Kiểm thử và tài liệu
+
+- `npm run check` ở thư mục gốc (lint, typecheck, unit, build, `check:public`, e2e 390 px, có smoke cho `npm run demo`); `npm run check:full` thêm 360 và 1440 px.
+- Nghiệm thu `docs/web/ACCEPTANCE.md`, rà bảo mật `docs/web/SECURITY-REVIEW.md`, thiết kế `docs/web/SPEC.md` và `docs/web/PLAN.md`.
+
 ## Dùng trên điện thoại (HTTPS, aiot.local, cài thành ứng dụng)
 
 Backend chạy song song hai cổng:
@@ -321,9 +360,10 @@ Nguồn qua hai thanh nguồn của breadboard, đi vòng mép trái bo (phía U
   | `CO LOI - NOI LAI` | Lượt vừa rồi lỗi, nói lại |
 
   Góc phải: `D:BAT`/`D:TAT` là trạng thái đèn.
-- **Gọi tên trước khi ra lệnh:** "Trợ lý ơi, bật đèn lên" (tên đặt ở cuối câu cũng được: "Tắt đèn đi trợ lý ơi"). Câu không có tên được coi là người trong phòng nói chuyện với nhau và bị bỏ qua lặng lẽ (không trả lời, không ghi log nội dung). Chỉ gọi "Trợ lý ơi" thì AI đáp "Dạ, em nghe đây đại ca" và chờ câu tiếp.
+- **Gọi tên trước khi ra lệnh:** "Trợ lý ơi, bật đèn lên" (tên đặt ở cuối câu cũng được: "Tắt đèn đi trợ lý ơi"). Trợ lý bỏ qua câu không gọi tên ngoài cửa sổ nói tiếp. Console chẩn đoán vẫn hiển thị câu mic nhận dạng được. Chỉ gọi "Trợ lý ơi" thì AI đáp "Dạ, em nghe đây đại ca" và chờ câu tiếp.
 - **Nói tiếp không cần gọi lại tên** trong 10 giây sau mỗi câu trả lời; OLED đếm ngược "Em đang nghe đại ca... Còn 9 giây", hết giờ thì hiện lại gợi ý gọi tên. Đổi tên/thời gian bằng `WAKE_WORDS` (nhiều tên cách nhau dấu phẩy; để trống = luôn nghe như trước) và `WAKE_FOLLOWUP_MS` trong `backend/.env`. Lệnh gõ trên dashboard và MQTT không cần tên.
 - Khi OLED hiện `Listen`, thử: "Trợ lý ơi, xin chào", "Trợ lý ơi, bật đèn lên", "Tắt đèn đi trợ lý", "Trợ lý ơi, nhiệt độ trong phòng bao nhiêu", "Trợ lý ơi, kể chuyện cười đi", "Trợ lý ơi, ba cộng bốn bằng mấy".
+- Các câu lệnh khác gồm “mấy giờ rồi”, “mai có mưa không”, “hẹn giờ 5 phút”, “đặt báo thức 6 giờ sáng”, “bắt đầu Pomodoro” và “đổi đèn sang màu tím nhấp nháy”. Firmware trong nhánh này hỗ trợ đếm ngược trên OLED và đổi màu, độ sáng, hiệu ứng LED.
 - AI làm ngay yêu cầu, không hỏi lại; chỉ hỏi lại khi câu nghe sai đến mức không đoán được ý, hoặc với câu phủ định về đèn ("Đừng tắt đèn").
 - Hủy lượt đang xử lý hoặc dừng nói/nhạc: **nhấn rồi thả BOOT** khi board đang chạy (không nhấn RESET).
 - Nhạc: thêm file WAV PCM16 mono 16 kHz (≤ 10 MB) vào `backend/music` và khai báo trong `backend/music/catalog.json` (hoặc đặt file `.mp4` trong `backend/music/mp4`). Chuyển đổi: `ffmpeg -i input.mp3 -ac 1 -ar 16000 -c:a pcm_s16le backend/music/song.wav`. Thư viện trống thì AI nói thật là chưa có bài.

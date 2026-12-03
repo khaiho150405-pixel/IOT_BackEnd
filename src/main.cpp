@@ -70,6 +70,13 @@ class AiotSocket : public WebSocketsClient {
 AiotSocket socketClient;
 std::atomic<bool> connected{false}, speaking{false}, ledEnabled{true};
 std::atomic<uint32_t> ledColor{0x00FF00};
+// 0 solid, 1 blink, 2 rainbow, 3 breathe, 4 alert (fast blink, for timers/alarms).
+std::atomic<uint8_t> ledEffect{0};
+std::atomic<uint8_t> ledBrightness{LED_BRIGHTNESS};
+// On-screen countdown pushed by the backend (timers, alarms, Pomodoro).
+portMUX_TYPE countdownMux = portMUX_INITIALIZER_UNLOCKED;
+uint32_t countdownEnd = 0;   // millis() when it reaches zero; 0 = none
+char countdownLabel[12] = "";
 std::atomic<bool> serverBusy{false};
 uint32_t wsConnectedAt = 0;
 std::atomic<unsigned> uiState{0}; // offline, listening, thinking, speech, music, error
@@ -867,6 +874,16 @@ void receiveJson(const uint8_t *data, size_t length) {
     strlcpy(lastReply, r, sizeof(lastReply));
     return;
   }
+  if (!strcmp(type, "countdown")) {
+    const uint32_t ms = doc["ms"] | 0u;
+    const char *label = doc["label"] | "";
+    portENTER_CRITICAL(&countdownMux);
+    countdownEnd = ms ? millis() + min(ms, 86400000u) : 0;
+    if (!countdownEnd) countdownEnd = ms ? 1 : 0; // millis() wrap guard
+    strlcpy(countdownLabel, label, sizeof(countdownLabel));
+    portEXIT_CRITICAL(&countdownMux);
+    return;
+  }
   if (strcmp(type, "command") || strcmp(doc["device"] | "", "led")) {
     sendError("unsupported_message");
     return;
@@ -882,6 +899,25 @@ void receiveJson(const uint8_t *data, size_t length) {
       return;
     }
     ledColor = (uint32_t(r) << 16) | (uint32_t(g) << 8) | uint32_t(b);
+    ledEnabled = true;
+  } else if (!strcmp(action, "effect")) {
+    const char *name = doc["effect"] | "";
+    const char *names[] = {"solid", "blink", "rainbow", "breathe", "alert"};
+    int found = -1;
+    for (int i = 0; i < 5; ++i) if (!strcmp(name, names[i])) found = i;
+    if (found < 0) {
+      sendError("unsupported_LED_effect");
+      return;
+    }
+    ledEffect = uint8_t(found);
+    ledEnabled = true;
+  } else if (!strcmp(action, "brightness") && doc["value"].is<int>()) {
+    const int value = doc["value"];
+    if (value < 5 || value > 255) {
+      sendError("brightness_out_of_range");
+      return;
+    }
+    ledBrightness = uint8_t(value);
     ledEnabled = true;
   } else {
     sendError("unsupported_LED_action");
@@ -919,6 +955,17 @@ void onSocketEvent(WStype_t type, uint8_t *payload, size_t length) {
           "\"max_audio_chunk_bytes\":4096,\"mic_codec\":\"ima_adpcm\",\"led_enabled\":";
       hello += ledEnabled.load() ? "true" : "false";
       hello += ",\"ip\":\"" + WiFi.localIP().toString() + "\",\"netmask\":\"" + WiFi.subnetMask().toString() + "\"";
+      hello += ",\"countdown\":true";
+      // Real LED style, so a reconnecting backend does not assume the boot defaults.
+      {
+        const uint32_t c = ledColor.load();
+        const char *effects[] = {"solid", "blink", "rainbow", "breathe", "alert"};
+        char style[96];
+        snprintf(style, sizeof(style), ",\"led_color\":[%u,%u,%u],\"led_effect\":\"%s\",\"led_brightness\":%u",
+                 unsigned((c >> 16) & 0xFF), unsigned((c >> 8) & 0xFF), unsigned(c & 0xFF),
+                 effects[min(unsigned(ledEffect.load()), 4u)], unsigned(ledBrightness.load()));
+        hello += style;
+      }
       hello += "}";
       socketClient.sendTXT(hello);
       break;
@@ -1523,7 +1570,23 @@ void drawStatusBar() {
     bar = static_cast<int>(128ULL * followLeft / followTotal);
   } else {
     active = false;
-    snprintf(text, sizeof(text), wakeRequired ? "Goi: Tro ly oi" : "SAN SANG NGHE");
+    uint32_t timerEnd;
+    char timerLabel[sizeof(countdownLabel)];
+    portENTER_CRITICAL(&countdownMux);
+    timerEnd = countdownEnd;
+    memcpy(timerLabel, countdownLabel, sizeof(timerLabel));
+    portEXIT_CRITICAL(&countdownMux);
+    const int32_t timerLeft = timerEnd ? static_cast<int32_t>(timerEnd - now) : 0;
+    if (timerLeft > 0) {
+      const uint32_t seconds = (static_cast<uint32_t>(timerLeft) + 999) / 1000;
+      if (seconds >= 3600) {
+        snprintf(text, sizeof(text), "%.9s %u:%02u", timerLabel, unsigned(seconds / 3600), unsigned(seconds / 60 % 60));
+      } else {
+        snprintf(text, sizeof(text), "%.9s %02u:%02u", timerLabel, unsigned(seconds / 60), unsigned(seconds % 60));
+      }
+    } else {
+      snprintf(text, sizeof(text), wakeRequired ? "Goi: Tro ly oi" : "SAN SANG NGHE");
+    }
   }
   if (active) {
     display.fillRoundRect(0, 25, 92, 10, 2, SSD1306_WHITE);
@@ -1633,7 +1696,11 @@ void hardwareTask(void *) {
           display.setTextSize(1);
           display.setTextColor(SSD1306_WHITE);
           display.setCursor(0, 0); display.print("Nhiet do");
-          display.setCursor(72, 0); display.print("Do am");
+          display.setCursor(68, 0); display.print("Do am");
+          if (count > 1) {
+            display.setCursor(count >= 10 ? 98 : 110, 0);
+            display.printf("%u/%u", unsigned(currentPage + 1), unsigned(count));
+          }
           display.setTextSize(2);
           display.setCursor(0, 9);
           if (valid) display.printf("%.1fC", t);
@@ -1656,10 +1723,18 @@ void hardwareTask(void *) {
       uint8_t breath = (sin(millis() / 300.0) + 1.0) * 100 + 30; // 30..230
       color = CRGB(0, breath, breath); // Neon Cyan
     } else if (ledEnabled) {
+      const uint32_t now = millis();
       color = CRGB(ledColor.load());
-      if (speaking) color.nscale8((millis() / 200) % 2 ? 255 : 30);
+      switch (ledEffect.load()) {
+        case 1: if ((now / 500) % 2) color = CRGB::Black; break;                       // blink
+        case 2: color = CHSV(uint8_t(now / 20), 255, 255); break;                      // rainbow
+        case 3: color.nscale8(uint8_t((sin(now / 600.0) + 1.0) * 110 + 25)); break;   // breathe
+        case 4: if ((now / 150) % 2) color = CRGB::Black; break;                       // alert
+        default: if (speaking) color.nscale8((now / 200) % 2 ? 255 : 30); break;      // solid
+      }
     }
     fill_solid(leds, LED_COUNT, color);
+    FastLED.setBrightness(ledEnabled && isOnline ? ledBrightness.load() : LED_BRIGHTNESS);
     FastLED.show();
     vTaskDelay(pdMS_TO_TICKS(25));
   }

@@ -1,0 +1,6 @@
+/* Legacy classes still used by the latency panel (G1, ?do-tre=1) shown on this screen. */
+.facts { margin: 0; display: grid; gap: 8px; }
+.facts div { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; font-weight: 600; }
+.card.stack > * + * { margin-top: 0; }

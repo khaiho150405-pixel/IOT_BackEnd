@@ -1,0 +1,81 @@
+/*
+ * Entry stylesheet (UI-A): Tailwind CSS v4, bundled locally by @tailwindcss/vite (no CDN, no web font).
+ * Layers, lowest first: theme < base < components (legacy.css) < utilities. Feature stylesheets that
+ * are imported from a feature folder are unlayered, so they still win over everything here.
+ */
+@import "tailwindcss";
+@import "./tokens.css";
+@import "./legacy.css";
+
+/* Dark mode follows the system, like the tokens. */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+@theme inline {
+  --font-sans: var(--font);
+  /* md: = the desktop layout (sidebar, no tab bar), the same 900 px as before UI-A. */
+  --breakpoint-md: 56.25rem;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--surface-2);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--accent-soft);
+  --color-accent-foreground: var(--accent-text);
+  --color-destructive: var(--err);
+  --color-destructive-soft: var(--err-soft);
+  --color-success: var(--ok);
+  --color-success-soft: var(--ok-soft);
+  --color-warning: var(--warn);
+  --color-warning-soft: var(--warn-soft);
+  --color-neutral-tone: var(--off);
+  --color-neutral-soft: var(--off-soft);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+}
+
+@layer base {
+  * { border-color: var(--border); outline-color: color-mix(in oklab, var(--ring) 50%, transparent); }
+  html { -webkit-text-size-adjust: 100%; scroll-padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 8px); }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font: 15px/1.5 var(--font);
+    overflow-wrap: anywhere;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3, h4 { line-height: 1.25; font-weight: 600; letter-spacing: -0.005em; }
+  h1 { font-size: 1.3rem; }
+  h2 { font-size: 1.125rem; }
+  h3 { font-size: 1rem; }
+  h4 { font-size: 0.95rem; }
+  a { color: var(--accent-text); }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  :where(ol:not([class])) { list-style: decimal; }
+  @media (min-width: 56.25rem) { html { scroll-padding-bottom: 0; } }
+}
+
+/*
+ * Touch targets: desktop buttons/fields are 32–40 px (owner review 03/12), phones and touch screens
+ * get at least 44 px. e2e/support/layout.ts (bigEnoughTargets) uses the same media query.
+ */
+@layer components {
+  @media (max-width: 56.249rem), (pointer: coarse) {
+    [data-slot="button"], [data-slot="input"], .input { min-height: var(--tap); }
+    [data-slot="button"] { min-width: var(--tap); }
+  }
+}

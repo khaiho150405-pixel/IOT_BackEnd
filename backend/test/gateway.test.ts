@@ -42,6 +42,8 @@ test('WebSocket integrates microphone → AI → ack → OLED → PCM, interrupt
   };
   const http = createServer();
   const gateway = new AiotGateway(fakeAi as unknown as AiotService, history);
+  const ledAcks: Array<[string, boolean]> = [];
+  gateway.onLedAck((deviceId, enabled) => ledAcks.push([deviceId, enabled]));
   gateway.attach(http);
   http.listen(0, '127.0.0.1'); await once(http, 'listening');
   const address = `ws://127.0.0.1:${(http.address() as AddressInfo).port}/aiot`;
@@ -62,6 +64,7 @@ test('WebSocket integrates microphone → AI → ack → OLED → PCM, interrupt
   const command = messages.find(m => m.type === 'command');
   ws.send(JSON.stringify({ type: 'ack', id: command.id, device: 'led', action: 'off', enabled: false }));
   await until(() => audio.length > 0);
+  assert.deepEqual(ledAcks, [['test-device', false]], 'a spoken LED change stamps "Lần đổi gần nhất"');
   ws.send(JSON.stringify({ type: 'interrupt' }));
   await until(() => messages.filter(m => m.type === 'status' && m.state === 'listening').length === 2);
   assert.equal(calls, 1);
@@ -111,6 +114,8 @@ test('dashboard typed text uses Gemini decision, sensor, LED ACK, OLED and ESP32
     async speak() { return Buffer.alloc(640); },
   };
   const http = createServer(), gateway = new AiotGateway(ai as unknown as AiotService, new HistoryStore());
+  const ledAcks: Array<[string, boolean, number]> = [];
+  gateway.onLedAck((deviceId, enabled, at) => ledAcks.push([deviceId, enabled, at]));
   gateway.attach(http); http.listen(0, '127.0.0.1'); await once(http, 'listening');
   t.after(async () => { gateway.onModuleDestroy(); await new Promise<void>(resolve => http.close(() => resolve())); });
   const ws = new WebSocket(`ws://127.0.0.1:${(http.address() as AddressInfo).port}/aiot`,
@@ -133,6 +138,8 @@ test('dashboard typed text uses Gemini decision, sensor, LED ACK, OLED and ESP32
   assert.equal(receivedText, 'Tắt đèn giúp em');
   assert.equal(receivedSensor.temperature, 27.5);
   assert.ok(messages.some(m => m.type === 'command' && m.action === 'off'));
+  assert.deepEqual(ledAcks.map(([id, on]) => [id, on]), [['typed-device', false]], 'a typed LED change stamps "Lần đổi gần nhất"');
+  assert.ok(Math.abs(ledAcks[0]![2] - Date.now()) < 5000);
   await until(() => messages.some(m => m.type === 'chat' && m.reply === 'Em đã tắt đèn, đại ca.') &&
     messages.some(m => m.type === 'display'));
   await until(() => messages.some(m => m.type === 'audio_end'));
@@ -251,7 +258,7 @@ test('actual NestJS bootstrap exposes health and authenticates WS without callin
       AI_PROVIDER: 'gemini', HOST: '127.0.0.1', PORT: String(port), DATABASE_URL: '', FONT_DIR: '',
       DEMO_FAST_CONFIRMATIONS: 'false', AUTH_DB_FILE: ':memory:', AUTH_JWT_SECRET: '',
       OWNER_USERNAME: 'owner', OWNER_PASSWORD: 'owner-pass-123', MQTT_ENABLED: 'false',
-      HTTPS_ENABLED: 'false', MDNS_ENABLED: 'false' },
+      HTTPS_ENABLED: 'false', MDNS_ENABLED: 'false', WEB_APP_ROOT: 'legacy' }, // legacy pages: the way back
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let output = '';
@@ -380,8 +387,8 @@ test('spoken turns need the assistant name, except right after an answer', async
   const wakeFlags: boolean[] = [];
   let answer = true;
   const ai = {
-    async analyze(_pcm: Buffer, _s: any, _h: any, _t: any, _signal: any, _led: any, requireWake: boolean): Promise<DecisionValue> {
-      wakeFlags.push(requireWake);
+    async analyze(_pcm: Buffer, _s: any, _h: any, _t: any, _signal: any, _led: any, options: { wakeRequired: boolean }): Promise<DecisionValue> {
+      wakeFlags.push(options.wakeRequired);
       return answer ? { transcript: 'Trợ lý ơi, chào em', language: 'vi', intent: 'chat', reply: 'Dạ em chào đại ca.', trackId: '' } :
         { transcript: 'nói chuyện riêng', language: 'vi', intent: 'ignore', reply: '', trackId: '' };
     },

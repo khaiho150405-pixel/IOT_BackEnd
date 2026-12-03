@@ -5,4 +5,4 @@ faster-whisper==1.2.1        # speech recognition (PhoWhisper / Whisper, CPU int
 edge-tts==7.3.1              # natural Vietnamese voice (needs Internet)
 numpy>=1.26
 comtypes==1.4.17 ; sys_platform == "win32"   # offline Vietnamese Windows voice "Microsoft An"
-pyttsx3==2.99                # last-resort offline voice
+piper-tts==1.8.0             # offline Vietnamese voice when LOCAL_PIPER_MODEL is configured
