@@ -15,6 +15,7 @@ import { HIDDEN, redact, secretValues } from '../../src/web/logs/redact';
 import { LOG_FILE_NAME, listLogFiles, logDir, readTailLines, resolveLogFile } from '../../src/web/logs/log-files';
 import { CSV_MAX_ROWS, MAX_LIMIT, decodeKey, encodeKey, logsCsv, parseLogQuery } from '../../src/web/logs/query';
 import type { LogItem } from '../../src/web/logs/query';
+import { DETAIL_TEXTS, KNOWN_ACTION_CODES, actionLabel, detailText, intentText } from '../../src/web/logs/labels';
 import { SystemLog, classify, installConsoleCapture } from '../../src/web/logs/system-log';
 import { LogsService } from '../../src/web/logs/logs.service';
 import { demoAudit, demoBoots, demoDeviceEvents, seedDemoLogs } from '../../src/web/logs/demo';
@@ -139,6 +140,55 @@ test('CSV: BOM, header, quoted cells, spreadsheet formulas neutralised', () => {
   assert.ok(csv.startsWith('\uFEFFthoi_diem,muc,nguon'));
   assert.ok(csv.includes(`"'=HYPERLINK(""x"")"`));
   assert.ok(csv.includes('"a, ""b"""'));
+});
+
+test('labels (LG3): actions, alerts, intents and English gateway messages in Vietnamese; unknown ones stay, marked', () => {
+  assert.deepEqual(['led:on', 'music:stop', 'auth:login', 'alert:humidity_high', 'alert:temperature_low:clear', 'alert:offline', 'alert:settings']
+    .map(actionLabel), ['Bật đèn', 'Dừng nhạc', 'Đăng nhập', 'Cảnh báo độ ẩm cao', 'Hết cảnh báo nhiệt độ thấp', 'Cảnh báo ESP32 ngoại tuyến', 'Đổi ngưỡng cảnh báo']);
+  assert.equal(actionLabel('robot:dance'), null);
+  assert.equal(actionLabel('alert:smoke'), null);
+  assert.ok(KNOWN_ACTION_CODES.every(code => actionLabel(code)), 'every listed code has a label');
+  assert.deepEqual(['led_on', 'led_off', 'music_play', 'music_stop', 'time', 'weather', 'environment', 'schedule', 'briefing', 'led_style', 'chat', 'ignore', 'dance']
+    .map(intentText), ['Bật đèn', 'Tắt đèn', 'Phát nhạc', 'Dừng nhạc', 'Xem giờ, ngày', 'Xem thời tiết', 'Xem nhiệt độ, độ ẩm', 'Hẹn giờ, nhắc việc',
+    'Bản tin trong ngày', 'Đổi màu đèn', 'Trò chuyện', 'Bỏ qua (không phải lệnh)', 'dance (Khác)']);
+  assert.equal(detailText('LED acknowledgement timed out'), 'ESP32 không xác nhận lệnh đèn (quá thời gian)');
+  assert.equal(detailText('LED acknowledgement timed out req=abc-1'), 'ESP32 không xác nhận lệnh đèn (quá thời gian) req=abc-1');
+  assert.equal(detailText('Bật đèn giúp mình -> led_on'), 'Bật đèn giúp mình → Bật đèn');
+  assert.equal(detailText('mấy giờ rồi -> time req=r1'), 'mấy giờ rồi → Xem giờ, ngày req=r1');
+  assert.equal(detailText('nhảy đi -> dance'), 'nhảy đi → dance (Khác)');
+  assert.equal(detailText('giai-dieu: TRACK_NOT_FOUND'), 'giai-dieu: Bài hát không có trong thư viện');
+  assert.equal(detailText('Thất bại: Device disconnected'), 'Thất bại: ESP32 mất kết nối');
+  assert.equal(detailText('Could not decode MP4 audio: bad header'), 'Không giải mã được âm thanh MP4: bad header');
+  assert.equal(detailText('mã 1008 (sai giao thức): hello required'), 'mã 1008 (sai giao thức): chưa gửi lời chào (hello)');
+  assert.equal(detailText('version 3'), 'phiên bản 3');
+  // Already Vietnamese, or the user's own words: unchanged; a phrase inside a sentence is not a message.
+  for (const text of ['Đăng nhập web', 'giai-dieu-buoi-sang', 'tôi muốn Stopped xem', 'Bật đèn → Bật đèn']) assert.equal(detailText(text), text);
+  assert.equal(detailText(null), null);
+  assert.equal(detailText(''), '');
+  // Every English message the gateway/music library throws into a detail has a Vietnamese text.
+  for (const [en, vi] of DETAIL_TEXTS) assert.equal(detailText(en), vi, en);
+});
+
+test('CSV (LG3): the same Vietnamese text as the screen; raw code kept in hanh_dong; unknown code reads "Khác: <code>"', async t => {
+  clean(t);
+  const { db, logs } = await boot(t);
+  await db.getRepository('AuditLog').insert([
+    { id: 'c1', at: new Date(T0 + MIN), userId: null, username: 'chu', source: 'app', action: 'led:on', deviceId: 'esp-1', detail: 'LED acknowledgement timed out', result: 'error', ip: '' },
+    { id: 'c2', at: new Date(T0 + 2 * MIN), userId: null, username: 'voice', source: 'voice', action: 'chat', deviceId: 'esp-1', detail: 'Bật đèn giúp mình -> led_on', result: 'ok', ip: '' },
+    { id: 'c3', at: new Date(T0 + 3 * MIN), userId: null, username: 'Hệ thống', source: 'system', action: 'alert:humidity_high', deviceId: 'esp-1', detail: 'Độ ẩm cao', result: 'ok', ip: '' },
+    { id: 'c4', at: new Date(T0 + 4 * MIN), userId: null, username: 'chu', source: 'web', action: 'robot:dance', deviceId: 'esp-1', detail: 'x -> spin', result: 'ok', ip: '' },
+  ]);
+  const rows = (await logs.csv(parseLogQuery({ tab: 'actions' }, { csv: true }))).slice(1) /* BOM */.trim().split('\r\n').map(line => line.split(','));
+  const col = (name: string) => rows[0].indexOf(name);
+  const byAction = (code: string) => rows.find(r => r[col('hanh_dong')] === code)!;
+  assert.deepEqual([byAction('led:on')[col('noi_dung')], byAction('led:on')[col('chi_tiet')]], ['Bật đèn', 'ESP32 không xác nhận lệnh đèn (quá thời gian)']);
+  assert.deepEqual([byAction('chat')[col('noi_dung')], byAction('chat')[col('chi_tiet')]], ['Gửi câu cho trợ lý', 'Bật đèn giúp mình → Bật đèn']);
+  assert.equal(byAction('alert:humidity_high')[col('noi_dung')], 'Cảnh báo độ ẩm cao');
+  assert.deepEqual([byAction('robot:dance')[col('noi_dung')], byAction('robot:dance')[col('chi_tiet')]], ['Khác: robot:dance', 'x → spin (Khác)']);
+  assert.ok(!/acknowledgement| -> /.test(rows.flat().join(' ')), 'no English gateway message, no raw intent arrow');
+  // Search finds rows by the Vietnamese text of their raw detail or intent.
+  assert.deepEqual((await page(logs, { tab: 'actions', q: 'quá thời gian' })).items.map(i => i.id), ['audit:c1']);
+  assert.deepEqual((await page(logs, { tab: 'actions', q: 'xem thời tiết' })).items, []);
 });
 
 // ------------------------------------------------------------------ system ring
@@ -308,7 +358,7 @@ test('device tab: connection events with the disconnect reason, ACK timeouts fro
   assert.equal(new Set(keys.map(k => k[0])).size, keys.length, 'no two device rows share a time');
   assert.deepEqual(items.map(i => [i.source, i.level, i.message]), [
     ['boot', 'error', 'ESP32 khởi động lại: Sụt nguồn (brownout)'],
-    ['ack', 'warn', 'ESP32 không xác nhận lệnh (ACK timeout)'],
+    ['ack', 'warn', 'ESP32 không xác nhận lệnh (quá thời gian)'],
     ['connection', 'warn', 'ESP32 mất kết nối'],
     ['connection', 'info', 'ESP32 đã kết nối'],
     ['boot', 'info', 'ESP32 khởi động lại: Bật nguồn'],

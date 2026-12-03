@@ -16,7 +16,7 @@ import type { LogFileInfo } from './log-files';
 import {
   LogFilter, LogItem, LogKey, LogLevel, LogTab, compareKey, decodeKey, encodeKey, keyOf, logsCsv, matchesFilter, matchesText, parseLimit,
 } from './query';
-import { actionLabel, mergePage, readSource, sourcesFor } from './sources';
+import { actionText, mergePage, readSource, sourcesFor } from './sources';
 import { SystemLog, installConsoleCapture, systemLog, toItem } from './system-log';
 
 /** At most one live notice per tab in this window (the client then reads the new lines). */
@@ -157,7 +157,7 @@ export class LogsService implements OnModuleInit, OnApplicationBootstrap, OnModu
   private audited(entry: AuditInput) {
     this.notify('actions', 100);
     if (entry.result === 'error' && entry.deviceId && /acknowledg|ACK_TIMEOUT|ack timeout/i.test(entry.detail ?? ''))
-      this.record(entry.deviceId, 'ack_timeout', 'warn', `${actionLabel(entry.action)}: ESP32 không xác nhận trong thời gian chờ`, Date.now());
+      this.record(entry.deviceId, 'ack_timeout', 'warn', `${actionText(entry.action)}: ESP32 không xác nhận trong thời gian chờ`, Date.now());
   }
 
   /**

@@ -1,4 +1,5 @@
 import { WebError } from '../errors';
+import { actionLabel } from './labels';
 
 /**
  * Nhật ký (package LG): three tabs over different sources, one item shape, one query.
@@ -156,8 +157,19 @@ function cell(value: unknown): string {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-/** UTF-8 with BOM (Excel shows Vietnamese), CRLF, one row per item in the order given. */
+/**
+ * What the CSV says a line is: the same text as the screen (the shared labels of labels.ts); a
+ * code the table does not know, sent as the message itself, reads "Khác: <code>" like the badge.
+ */
+function csvMessage(item: LogItem): string {
+  return item.action && item.message === item.action && !actionLabel(item.action) ? `Khác: ${item.message}` : item.message;
+}
+
+/**
+ * UTF-8 with BOM (Excel shows Vietnamese), CRLF, one row per item in the order given. "hanh_dong"
+ * keeps the raw code (machine-readable); "noi_dung" and "chi_tiet" are the Vietnamese text.
+ */
 export function logsCsv(items: LogItem[]): string {
-  const rows = items.map(i => [i.at, i.level, i.source, i.deviceId, i.actor, i.action, i.result, i.message, i.detail].map(cell).join(','));
+  const rows = items.map(i => [i.at, i.level, i.source, i.deviceId, i.actor, i.action, i.result, csvMessage(i), i.detail].map(cell).join(','));
   return `﻿${[CSV_HEADER.join(','), ...rows].join('\r\n')}\r\n`;
 }

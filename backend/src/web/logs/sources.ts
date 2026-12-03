@@ -3,6 +3,7 @@ import { DateUtils } from 'typeorm/util/DateUtils';
 import { resetReasonLabel } from '../device-control/diagnostics';
 import type { LogFilter, LogItem, LogKey, LogLevel, LogTab } from './query';
 import { compareKey, keyOf, matchesText } from './query';
+import { DETAIL_TEXTS, INTENT_LABELS, KNOWN_ACTION_CODES, actionLabel, detailText } from './labels';
 import { redactFields } from './redact';
 
 /**
@@ -31,19 +32,25 @@ export interface Source {
   map(row: any): LogItem;
 }
 
-const ACTIONS: Record<string, string> = {
-  'led:on': 'Bật đèn', 'led:off': 'Tắt đèn', led_on: 'Bật đèn', led_off: 'Tắt đèn', led: 'Đổi đèn', led_style: 'Đổi màu đèn',
-  'music:play': 'Phát nhạc', 'music:stop': 'Dừng nhạc', music_play: 'Phát nhạc', music_stop: 'Dừng nhạc',
-  chat: 'Gửi câu cho trợ lý', text: 'Gửi câu cho trợ lý', voice: 'Nói với trợ lý',
-  'auth:login': 'Đăng nhập', 'auth:logout': 'Đăng xuất', 'auth:setup': 'Tạo tài khoản chủ', 'auth:password': 'Đổi mật khẩu',
-  'user:create': 'Tạo tài khoản', 'user:update': 'Sửa tài khoản', 'user:delete': 'Xóa tài khoản',
-  'room:create': 'Tạo phòng', 'room:delete': 'Xóa phòng', 'device:update': 'Sửa thiết bị',
-  'push:subscribe': 'Bật thông báo đẩy', 'push:unsubscribe': 'Tắt thông báo đẩy',
-  'alert:settings': 'Đổi ngưỡng cảnh báo', 'assistant:settings': 'Đổi cài đặt trợ lý',
-  'device:view': 'Xem thiết bị', 'device:control': 'Điều khiển thiết bị', 'device:chat': 'Trò chuyện', 'device:manage': 'Quản lý thiết bị',
-  'user:manage': 'Quản lý tài khoản', 'audit:view': 'Xem nhật ký',
-};
-export const actionLabel = (action: string) => ACTIONS[action] ?? action;
+/** Label of an action code, or the code itself when the shared table does not know it (the screen adds "Khác"). */
+export const actionText = (action: string) => actionLabel(action) ?? action;
+
+/** ?q= on what the owner reads: action codes whose label matches, raw details whose Vietnamese text or intent matches. */
+function auditSearch(needle: string): { sql: string; params: Record<string, unknown> } | null {
+  const codes = KNOWN_ACTION_CODES.filter(code => actionLabel(code)!.toLowerCase().includes(needle));
+  const raw = [
+    ...DETAIL_TEXTS.filter(([, vi]) => vi.toLowerCase().includes(needle)).map(([en]) => en),
+    ...Object.keys(INTENT_LABELS).filter(intent => INTENT_LABELS[intent].toLowerCase().includes(needle)).map(intent => ` -> ${intent}`),
+  ];
+  const parts: string[] = [];
+  const params: Record<string, unknown> = {};
+  if (codes.length) { parts.push('r.action IN (:...labelCodes)'); params.labelCodes = codes; }
+  raw.forEach((text, i) => {
+    parts.push(`r.detail LIKE :labelText${i} ESCAPE '\\'`);
+    params[`labelText${i}`] = `%${text.replace(/[\\%_]/g, char => `\\${char}`)}%`;
+  });
+  return parts.length ? { sql: `(${parts.join(' OR ')})`, params } : null;
+}
 
 const AUDIT_LEVEL: Record<LogLevel, string[]> = { info: ['ok'], warn: ['denied'], error: ['error'] };
 const SCHEDULE_LEVEL: Record<LogLevel, string[]> = { info: ['ok', 'running'], warn: ['missed', 'unconfirmed'], error: ['failed'] };
@@ -55,7 +62,7 @@ const valuesFor = (table: Record<LogLevel, string[]>, levels: LogLevel[]) => lev
 const SCHEDULE_RESULT: Record<string, string> = { ok: 'đã chạy', running: 'đang chạy', failed: 'lỗi', missed: 'bỏ lỡ', unconfirmed: 'chưa xác nhận' };
 const RULE_RESULT: Record<string, string> = { ok: 'đã chạy', running: 'đang chạy', failed: 'lỗi', skipped: 'bỏ qua', unconfirmed: 'chưa xác nhận' };
 const ALERT_CLOSE: Record<string, string> = { recovered: 'giá trị trở lại bình thường', online: 'ESP32 trực tuyến lại', disabled: 'tắt cảnh báo', restart: 'backend khởi động lại' };
-const DEVICE_MESSAGE: Record<string, string> = { connected: 'ESP32 đã kết nối', disconnected: 'ESP32 mất kết nối', ack_timeout: 'ESP32 không xác nhận lệnh (ACK timeout)' };
+const DEVICE_MESSAGE: Record<string, string> = { connected: 'ESP32 đã kết nối', disconnected: 'ESP32 mất kết nối', ack_timeout: 'ESP32 không xác nhận lệnh (quá thời gian)' };
 /** Reset reasons that mean a crash (panic, watchdogs, brownout). */
 const CRASH_REASONS = [4, 5, 6, 7, 9];
 const bootLevel = (reason: number | null): LogLevel => reason === 1 ? 'info' : reason !== null && CRASH_REASONS.includes(reason) ? 'error' : 'warn';
@@ -68,18 +75,15 @@ export const SOURCES: Source[] = [
   {
     tab: 'actions', keys: ['web', 'app', 'voice', 'mqtt', 'system'], prefix: 'audit:', entity: 'AuditLog', at: 'at', levels: ['info', 'warn', 'error'],
     qColumns: ['r.detail', 'r.action', 'r.username', 'r.ip', 'r.deviceId'], texts: [],
-    qExtra(needle) {
-      const codes = Object.keys(ACTIONS).filter(code => ACTIONS[code].toLowerCase().includes(needle));
-      return codes.length ? { sql: 'r.action IN (:...labelCodes)', params: { labelCodes: codes } } : null;
-    },
+    qExtra: auditSearch,
     where(b, f) {
       if (f.levels) b.andWhere('r.result IN (:...auditResults)', { auditResults: valuesFor(AUDIT_LEVEL, f.levels) });
       const keys = f.sources?.filter(s => this.keys.includes(s));
       if (keys) b.andWhere('r.source IN (:...auditSources)', { auditSources: keys });
     },
     map: (r): LogItem => item({ id: `audit:${r.id}`, tab: 'actions', at: iso(r.at), level: levelOf(AUDIT_LEVEL, r.result), source: r.source,
-      message: actionLabel(r.action), deviceId: r.deviceId ?? null, actor: r.username, action: r.action, result: r.result,
-      detail: [r.detail, r.ip ? `IP ${r.ip}` : ''].filter(Boolean).join(' · ') || null }),
+      message: actionText(r.action), deviceId: r.deviceId ?? null, actor: r.username, action: r.action, result: r.result,
+      detail: [detailText(r.detail), r.ip ? `IP ${r.ip}` : ''].filter(Boolean).join(' · ') || null }),
   },
   {
     tab: 'actions', keys: ['schedule'], prefix: 'sched:', entity: 'WebScheduleRun', at: 'dueAt', levels: ['info', 'warn', 'error'],
@@ -89,7 +93,7 @@ export const SOURCES: Source[] = [
     },
     map: (r): LogItem => item({ id: `sched:${r.id}`, tab: 'actions', at: iso(r.dueAt), level: levelOf(SCHEDULE_LEVEL, r.result), source: 'schedule',
       message: `Lịch ${r.action === 'led_on' ? 'bật' : 'tắt'} đèn: ${SCHEDULE_RESULT[r.result] ?? r.result}`, deviceId: r.deviceId,
-      actor: 'lịch', action: r.action, result: r.result, detail: r.detail ?? null }),
+      actor: 'lịch', action: r.action, result: r.result, detail: detailText(r.detail) }),
   },
   {
     tab: 'actions', keys: ['rule'], prefix: 'rule:', entity: 'WebRuleRun', at: 'triggeredAt', levels: ['info', 'warn', 'error'],
@@ -99,7 +103,7 @@ export const SOURCES: Source[] = [
     },
     map: (r): LogItem => item({ id: `rule:${r.id}`, tab: 'actions', at: iso(r.triggeredAt), level: levelOf(RULE_LEVEL, r.result), source: 'rule',
       message: `Luật chạy: ${RULE_RESULT[r.result] ?? r.result}`, deviceId: r.deviceId, actor: 'luật', action: 'rule', result: r.result,
-      detail: [r.trigger, r.detail].filter(Boolean).join(' · ') || null }),
+      detail: [r.trigger, detailText(r.detail)].filter(Boolean).join(' · ') || null }),
   },
   {
     tab: 'actions', keys: ['alert'], prefix: 'alert-open:', entity: 'WebAlertEvent', at: 'openedAt', levels: ['warn'],
@@ -128,7 +132,7 @@ export const SOURCES: Source[] = [
       }
     },
     map: (r): LogItem => item({ id: `dev:${r.id}`, tab: 'device', at: iso(r.at), level: r.level, source: r.kind === 'ack_timeout' ? 'ack' : 'connection',
-      message: DEVICE_MESSAGE[r.kind] ?? r.kind, deviceId: r.deviceId, action: r.kind, result: r.kind, detail: r.detail ?? null }),
+      message: DEVICE_MESSAGE[r.kind] ?? r.kind, deviceId: r.deviceId, action: r.kind, result: r.kind, detail: detailText(r.detail) }),
   },
   {
     tab: 'device', keys: ['boot'], prefix: 'boot:', entity: 'WebDeviceBoot', at: 'observedAt', levels: ['info', 'warn', 'error'],
