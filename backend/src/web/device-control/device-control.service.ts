@@ -5,7 +5,7 @@ import { AuthService } from '../../auth/auth.service';
 import type { AuthUser } from '../../auth/auth.service';
 import { DatabaseService } from '../db/database.service';
 import { WebError, deviceError } from '../errors';
-import { recordLedAck } from './ack-times';
+import { recordLedAck, restoreLedAcks } from './ack-times';
 import type { BootEvent, DeviceDiagnosticsState } from './diagnostics';
 
 /** Who is asking, for the audit log, and the request's Idempotency-Key (if any). */
@@ -25,6 +25,8 @@ const PERSIST_EVERY_MS = 60_000;
 @Injectable()
 export class DeviceControlService implements OnApplicationBootstrap {
   private readonly lastSaved = new Map<string, number>();
+  /** LED ACK rows are written one after another (an upsert per device). */
+  private ledWrites: Promise<void> = Promise.resolve();
 
   constructor(
     @Inject(AiotGateway) private readonly gateway: AiotGateway,
@@ -38,8 +40,8 @@ export class DeviceControlService implements OnApplicationBootstrap {
   async setLed(deviceId: string, enabled: boolean, context: ControlContext) {
     const entry = this.entry(context, enabled ? 'led:on' : 'led:off', deviceId);
     try {
+      // "Lần đổi gần nhất" is stamped by the gateway's LED ACK hook (see onApplicationBootstrap).
       const result = await this.gateway.setDashboardLed(deviceId, enabled);
-      recordLedAck(deviceId);
       void this.auth.audit(entry);
       return result;
     } catch (error) {
@@ -125,6 +127,27 @@ export class DeviceControlService implements OnApplicationBootstrap {
       console.warn(`[DeviceControl] Could not restore diagnostics: ${(error as Error).message}`);
     }
     this.gateway.diagnostics.onSample((state, boot) => { void this.persist(state, boot); });
+    this.gateway.onLedAck((deviceId, enabled, at) => { recordLedAck(deviceId, at); void this.persistLedAck(deviceId, enabled, at); });
+    await this.restoreLedAcks();
+  }
+
+  /** LG2: the last LED change of every board survives a backend restart. */
+  private async restoreLedAcks() {
+    try {
+      const db = await this.database.dataSource();
+      const rows: Array<{ deviceId: string; ackAt: Date | string }> = await db.getRepository('WebLedAck').find() as never;
+      restoreLedAcks(rows.map(row => ({ deviceId: row.deviceId, at: new Date(row.ackAt).getTime() })));
+    } catch (error) {
+      console.warn(`[DeviceControl] Could not restore LED ACK times: ${(error as Error).message}`);
+    }
+  }
+
+  private persistLedAck(deviceId: string, enabled: boolean, at: number): Promise<void> {
+    this.ledWrites = this.ledWrites.then(async () => {
+      const db = await this.database.dataSource();
+      await db.getRepository('WebLedAck').save({ deviceId, ackAt: new Date(at), enabled });
+    }).catch(error => console.warn(`[DeviceControl] Could not store the LED ACK time: ${(error as Error).message}`));
+    return this.ledWrites;
   }
 
   private async persist(state: DeviceDiagnosticsState, boot: BootEvent | null) {

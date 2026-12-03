@@ -20,6 +20,13 @@ export interface DeviceBootRow {
   observedAt: Date;
 }
 
+/** LG2: last LED on/off ACK per device ("Lần đổi gần nhất" on the card Đèn), one row per device. */
+export interface LedAckRow {
+  deviceId: string;
+  ackAt: Date;
+  enabled: boolean;
+}
+
 export function entities(postgres: boolean) {
   const date = postgres ? 'timestamptz' : 'datetime';
   return [
@@ -45,6 +52,14 @@ export function entities(postgres: boolean) {
         observedAt: { type: date },
       },
       indices: [{ name: 'IDX_web_device_boots_device_time', columns: ['deviceId', 'observedAt'] }],
+    }),
+    new EntitySchema<LedAckRow>({
+      name: 'WebLedAck', tableName: 'web_led_acks',
+      columns: {
+        deviceId: { type: String, length: 64, primary: true },
+        ackAt: { type: date },
+        enabled: { type: Boolean },
+      },
     }),
   ];
 }

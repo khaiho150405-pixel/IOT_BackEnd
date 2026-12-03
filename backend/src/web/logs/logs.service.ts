@@ -57,6 +57,8 @@ export class LogsService implements OnModuleInit, OnApplicationBootstrap, OnModu
   private statusTimer?: NodeJS.Timeout;
   private status = new Map<string, string>();
   private writes: Promise<unknown> = Promise.resolve();
+  /** Time of the last device event recorded (ms), so the next one is strictly later. */
+  private lastEventAt = 0;
   private demoDir?: string;
 
   constructor(
@@ -158,8 +160,14 @@ export class LogsService implements OnModuleInit, OnApplicationBootstrap, OnModu
       this.record(entry.deviceId, 'ack_timeout', 'warn', `${actionLabel(entry.action)}: ESP32 không xác nhận trong thời gian chờ`, Date.now());
   }
 
-  /** Stores one device event (in order) and announces it. */
+  /**
+   * Stores one device event (in order) and announces it. Events of the same millisecond (connect,
+   * then a lost link, then an ACK timeout) get 1 ms apart, so (time desc, id) lists them newest
+   * first in the order they happened instead of by their random ids.
+   */
   record(deviceId: string, kind: DeviceEventKind, level: LogLevel, detail: string | null, at: number): Promise<void> {
+    at = Math.max(at, this.lastEventAt + 1);
+    this.lastEventAt = at;
     const row: DeviceEventRow = { id: randomUUID(), deviceId: deviceId.slice(0, 64), at: new Date(at), kind, level, detail: detail?.slice(0, 240) ?? null };
     const write = this.writes.then(async () => {
       const db = await this.database.dataSource();

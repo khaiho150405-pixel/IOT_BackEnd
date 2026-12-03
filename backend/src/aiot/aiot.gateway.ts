@@ -95,6 +95,8 @@ export class AiotGateway implements OnModuleDestroy {
   readonly diagnostics = new DeviceDiagnostics();
   /** Package CB: told when this gateway concludes a board is online (hello) or offline (link closed or heartbeat lost). */
   private presenceListeners: Array<(deviceId: string, online: boolean) => void> = [];
+  /** LG2: told when a board ACKs an LED on/off from any path (button, schedule, rule, voice, typed text, late ACK). */
+  private ledAckListeners: Array<(deviceId: string, enabled: boolean, at: number) => void> = [];
   constructor(
     @Inject(AiotService) private ai: AiotService,
     @Inject(HistoryStore) private history: HistoryStore,
@@ -195,6 +197,13 @@ ${alert.message}`);
   }
 
   onPresence(listener: (deviceId: string, online: boolean) => void) { this.presenceListeners.push(listener); }
+  onLedAck(listener: (deviceId: string, enabled: boolean, at: number) => void) { this.ledAckListeners.push(listener); }
+  private emitLedAck(s: Session, action: string, enabled: boolean) {
+    if (!s.id || (action !== 'on' && action !== 'off')) return;
+    for (const listener of this.ledAckListeners) {
+      try { listener(s.id, enabled, Date.now()); } catch (error) { console.warn(`LED ACK listener failed: ${(error as Error).message}`); }
+    }
+  }
   private emitPresence(deviceId: string, online: boolean) {
     for (const listener of this.presenceListeners) {
       try { listener(deviceId, online); } catch (error) { console.warn(`Presence listener failed: ${(error as Error).message}`); }
@@ -339,6 +348,7 @@ ${alert.message}`);
           message.enabled === expected) {
         s.ledEnabled = message.enabled;
         if (s.id) this.mqtt?.publishState(s.id!, { connected: true, ledEnabled: s.ledEnabled, busy: s.busy });
+        this.emitLedAck(s, s.pending.action, message.enabled);
         s.pending.resolve();
       }
       else s.pending.reject(new Error('LED acknowledgement mismatch'));
@@ -347,6 +357,7 @@ ${alert.message}`);
       if (message.device === 'led' && message.action === s.lateAck.action && typeof message.enabled === 'boolean') {
         s.ledEnabled = message.enabled;
         if (s.id) this.mqtt?.publishState(s.id!, { connected: true, ledEnabled: s.ledEnabled, busy: s.busy });
+        this.emitLedAck(s, s.lateAck.action, message.enabled);
       }
       s.lateAck = undefined;
     } else if (message.type === 'playback_done' && s.playback && s.playback.id === message.id) {

@@ -19,8 +19,8 @@ test('e2e DK: diagnostics, LED with idempotency, music play/stop, busy and offli
   t.after(() => server.stop());
   const { baseUrl, sim } = server;
   const device = encodeURIComponent(sim.deviceId);
-  const login = await server.login();
-  const auth = { Authorization: `Bearer ${login.accessToken}`, 'Content-Type': 'application/json' };
+  let login = await server.login();
+  let auth = { Authorization: `Bearer ${login.accessToken}`, 'Content-Type': 'application/json' };
   const devices = async () => (await (await fetch(`${baseUrl}/api/devices`, { headers: auth })).json()).devices as any[];
   const mineNow = async () => (await devices()).find(d => d.id === sim.deviceId);
   const post = (path: string, body: unknown, key: string | null = randomUUID()) => fetch(`${baseUrl}/api/devices/${device}/${path}`, {
@@ -97,9 +97,18 @@ test('e2e DK: diagnostics, LED with idempotency, music play/stop, busy and offli
   assert.equal((await post('led', { enabled: true })).status, 201, 'board is free again');
 
   // Typed text goes through the Ollama stub; offline answers 404 DEVICE_OFFLINE for every command.
+  const beforeText = Date.parse((await mineNow()).ledAckAt);
   const text = await post('text', { text: 'bật đèn giúp anh' });
   assert.equal(text.status, 201);
   assert.equal((await text.json()).intent, 'led_on');
+  // LG2: a change through the voice/typed path stamps "Lần đổi gần nhất" too, and it survives a backend restart.
+  await until(async () => Date.parse((await mineNow()).ledAckAt) > beforeText);
+  const lastChange = (await mineNow()).ledAckAt;
+  await server.restart();
+  login = await server.login();
+  auth = { Authorization: `Bearer ${login.accessToken}`, 'Content-Type': 'application/json' };
+  await until(async () => (await mineNow())?.connected === true);
+  assert.equal((await mineNow()).ledAckAt, lastChange, 'ledAckAt restored from web_led_acks');
   await sim.close();
   await until(async () => (await mineNow())?.connected === false);
   for (const [path, body] of [['led', { enabled: true }], ['music/play', { trackId: 'nhac-nen' }], ['text', { text: 'xin chào' }]] as const) {

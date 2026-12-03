@@ -302,6 +302,10 @@ test('device tab: connection events with the disconnect reason, ACK timeouts fro
   ]);
 
   const items = (await page(logs, { tab: 'device' })).items;
+  // Deterministic order: (time desc, id desc); the three events above happen in the same ms, recorded 1 ms apart in order.
+  const keys = items.map(i => [Date.parse(i.at), i.id] as const);
+  assert.deepEqual(keys, [...keys].sort((a, b) => b[0] - a[0] || (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : 0)));
+  assert.equal(new Set(keys.map(k => k[0])).size, keys.length, 'no two device rows share a time');
   assert.deepEqual(items.map(i => [i.source, i.level, i.message]), [
     ['boot', 'error', 'ESP32 khởi động lại: Sụt nguồn (brownout)'],
     ['ack', 'warn', 'ESP32 không xác nhận lệnh (ACK timeout)'],
