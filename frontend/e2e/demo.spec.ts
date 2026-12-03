@@ -29,7 +29,8 @@ let account = { username: '', password: '' };
 
 test.describe.configure({ mode: 'serial' });
 
-test.beforeAll(async ({}, testInfo) => {
+test.beforeAll(async () => {
+  const testInfo = test.info();
   test.skip(testInfo.project.name !== '390', 'Một lần là đủ (khởi động một backend riêng).');
   testInfo.setTimeout(180_000);
   const [port, httpsPort] = [await freePort(), await freePort()];
