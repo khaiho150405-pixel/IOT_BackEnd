@@ -213,6 +213,19 @@ test.describe('nhật ký', () => {
     const { deviceId } = await sim.info();
     const token = await ownerToken(page.request);
     for (let i = 0; i < 20; i++) await led(page.request, token, deviceId!, i % 2 === 0);
+    // LG3: an LED command without ACK (the gateway's English error in the detail) and a typed command (" -> led_on").
+    const headers = { Authorization: `Bearer ${token}` };
+    await sim.ack('drop');
+    const lost = await page.request.post(`/api/devices/${encodeURIComponent(deviceId!)}/led`, {
+      headers: { ...headers, 'Idempotency-Key': crypto.randomUUID() }, data: { enabled: true }, timeout: 20_000 });
+    expect(lost.status()).toBe(504);
+    await sim.ack('ok');
+    const typed = await page.request.post(`/api/devices/${encodeURIComponent(deviceId!)}/text`, { headers, data: { text: 'bật đèn giúp mình' } });
+    expect(typed.ok(), await typed.text()).toBe(true);
+    const csv = await (await page.request.get('/api/logs.csv?tab=actions', { headers })).text();
+    expect(csv).toContain('ESP32 không xác nhận lệnh đèn (quá thời gian)');
+    expect(csv).toContain('bật đèn giúp mình → Bật đèn');
+    expect(csv).not.toMatch(/acknowledgement| -> /);
     const desktop = page.viewportSize()!.width >= 1024;
     if (desktop) await page.setViewportSize({ width: 1280, height: 800 });
     await openGuest();
@@ -221,7 +234,12 @@ test.describe('nhật ký', () => {
     await expect(rows(page).first()).toBeVisible();
     expect(await rows(page).count()).toBeGreaterThanOrEqual(20);
     // Action codes are said in Vietnamese: no "led:on", "auth:login", "alert:..." left in the page.
-    expect(await page.locator('main').innerText()).not.toMatch(/\b(alert|led|auth|music|user|push|room|device):[a-z_]/);
+    const main = await page.locator('main').innerText();
+    expect(main).not.toMatch(/\b(alert|led|auth|music|user|push|room|device):[a-z_]/);
+    // Details too: no English gateway message, the intent in Vietnamese after "→".
+    expect(main).not.toMatch(/acknowledgement|timed out| -> /);
+    expect(main).toContain('ESP32 không xác nhận lệnh đèn (quá thời gian)');
+    expect(main).toContain('bật đèn giúp mình → Bật đèn');
     await noHorizontalScroll(page);
 
     if (desktop) {

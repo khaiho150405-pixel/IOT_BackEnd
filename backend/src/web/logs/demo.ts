@@ -30,7 +30,11 @@ export function demoBoots(now: number, deviceId = DEMO_DEVICE.id): DeviceBootRow
   ];
 }
 
-/** Who did what: sign-ins, LED and music commands, a refused request and a failed command. */
+/**
+ * Who did what: sign-ins, LED and music commands, a refused request and a failed command. Details
+ * are stored as the gateway writes them (English error, " -> led_on"); Nhật ký and the CSV show
+ * them in Vietnamese through labels.ts (LG3).
+ */
 export function demoAudit(now: number, username: string, deviceId = DEMO_DEVICE.id): AuditLog[] {
   const rows: Array<Omit<AuditLog, 'id' | 'userId'>> = [
     { at: new Date(now - 2 * DAY - 9 * HOUR), username, source: 'web', action: 'auth:login', deviceId: null, detail: 'Đăng nhập web', result: 'ok', ip: '192.168.1.15' },
