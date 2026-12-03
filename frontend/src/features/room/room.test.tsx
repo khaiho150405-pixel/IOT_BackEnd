@@ -1,6 +1,7 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { device, setup } from '../control/test-utils';
+import { device, jsonResponse, setup } from '../control/test-utils';
 import { RoomPage } from './RoomPage';
 import { formatUptime } from './format';
 
@@ -34,6 +35,39 @@ describe('RoomPage', () => {
     expect(screen.getByTestId('led-toggle')).toBeInTheDocument();
   });
 
+  it('three readings only, same classes, no inline style; sample time and age sit in the footer', () => {
+    const ctx = setup({ live: { devices: [owner] } });
+    ctx.renderUi(<RoomPage />);
+    const kpis = screen.getByTestId('room-kpis');
+    const values = ['room-temperature', 'room-humidity', 'room-led'].map(id => screen.getByTestId(id));
+    expect(within(kpis).getAllByRole('term').map(term => term.textContent)).toEqual(['Nhiệt độ', 'Độ ẩm', 'Đèn']);
+    expect(new Set(values.map(value => value.className)).size).toBe(1);
+    expect(values[0]!.className).toContain('tabular-nums');
+    expect(kpis.closest('section')!.querySelectorAll('[style]')).toHaveLength(0);
+    const footer = screen.getByTestId('room-sample').closest('[data-slot="card-footer"]');
+    expect(footer).not.toBeNull();
+    expect(within(footer as HTMLElement).getByTestId('room-sample-age')).toHaveTextContent(/^Tuổi mẫu: /);
+    expect(within(kpis).queryByText('Tuổi mẫu')).not.toBeInTheDocument();
+  });
+
+  it('diagnostics fold away and stay folded for this viewer', async () => {
+    localStorage.removeItem('aiot.room.diagCollapsed');
+    const fetch = () => jsonResponse(200, { tracks: [], playing: null });
+    const ctx = setup({ live: { devices: [owner] }, fetch });
+    const view = ctx.renderUi(<RoomPage />);
+    const toggle = screen.getByRole('button', { name: 'Thu gọn' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Mở rộng' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('diag-rssi')).not.toBeVisible();
+    view.unmount();
+    setup({ live: { devices: [owner] }, fetch }).renderUi(<RoomPage />);
+    expect(screen.getByRole('button', { name: 'Mở rộng' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Mở rộng' }));
+    expect(screen.getByTestId('diag-rssi')).toBeVisible();
+    localStorage.removeItem('aiot.room.diagCollapsed');
+  });
+
   it('firmware without a reset reason shows "Không xác định", never a guess', () => {
     const ctx = setup({ live: { devices: [{ ...owner, resetReason: null }] } });
     ctx.renderUi(<RoomPage />);
@@ -46,6 +80,7 @@ describe('RoomPage', () => {
     expect(screen.getByTestId('room-temperature')).toBeInTheDocument();
     expect(screen.queryByTestId('diag-rssi')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Đăng nhập để điều khiển' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Điều khiển' })).toHaveTextContent('chế độ khách');
   });
 
   it('no sample yet: says "Chưa có mẫu"', () => {

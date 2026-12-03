@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { Lightbulb, Power } from 'lucide-react';
 import { useConnection, useHttp } from '../../api/services';
 import type { DeviceView } from '../../api/types';
 import { useCommand } from '../../api/useCommand';
 import { Button } from '../../ui';
 import { CommandStatus } from './CommandStatus';
 import { controlLock } from './lock';
+import { SectionCard } from './SectionCard';
 
 const DONE_VISIBLE_MS = 6000;
 
@@ -13,7 +15,7 @@ const DONE_VISIBLE_MS = 6000;
  * and the state only changes after the ACK. A lost ACK ends as "Chưa xác nhận" and the state is
  * looked up again; a late ACK that arrives afterwards turns it into "Đã xác nhận".
  */
-export function LedControl({ device }: { device: DeviceView }) {
+export function LedControl({ device, className }: { device: DeviceView; className?: string }) {
   const http = useHttp();
   const connection = useConnection();
   const command = useCommand<unknown>(http);
@@ -60,19 +62,20 @@ export function LedControl({ device }: { device: DeviceView }) {
   // While our own command runs the board reports busy: that is not a reason to show a lock.
   const lock = sending ? null : controlLock(connection, device);
   return (
-    <section className="card stack" aria-labelledby="led-title">
-      <h2 id="led-title">Đèn</h2>
+    <SectionCard titleId="led-title" title="Đèn" icon={Lightbulb} className={className}
+      description="Trạng thái theo ESP32: chỉ đổi khi ESP32 xác nhận.">
       <Button
-        data-testid="led-toggle" role="switch" aria-checked={enabled === true} variant={enabled === true ? 'primary' : 'secondary'}
+        data-testid="led-toggle" role="switch" aria-checked={enabled === true} variant={enabled === true ? 'primary' : 'secondary'} block
         disabled={!!lock || sending} onClick={() => { void toggle(); }}
       >
+        <Power aria-hidden="true" />
         Đèn: {label} · {sending ? 'đang gửi…' : enabled === true ? 'bấm để tắt' : 'bấm để bật'}
       </Button>
-      {lock && <p className="muted" data-testid="led-lock">{lock}</p>}
+      {lock && <p className="text-sm text-muted-foreground" data-testid="led-lock">{lock}</p>}
       <CommandStatus state={state} error={command.error} testId="cmd-state" what="lệnh đèn" />
       {state === 'unconfirmed' && (
         <Button onClick={() => { void recheck(); }} disabled={checking}>{checking ? 'Đang kiểm tra…' : 'Kiểm tra lại trạng thái đèn'}</Button>
       )}
-    </section>
+    </SectionCard>
   );
 }

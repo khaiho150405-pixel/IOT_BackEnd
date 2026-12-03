@@ -1,18 +1,23 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { MessageSquareText, SendHorizontal } from 'lucide-react';
 import { useConnection, useHttp } from '../../api/services';
 import type { DeviceView } from '../../api/types';
 import { useCommand } from '../../api/useCommand';
 import { Button } from '../../ui';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import { cn } from '../../lib/utils';
 import { CommandStatus } from './CommandStatus';
 import { ConversationLinkSlot } from './ConversationLinkSlot';
 import type { TextResult } from './ConversationLinkSlot';
 import { controlLock } from './lock';
+import { SectionCard } from './SectionCard';
 
 const MAX_CHARS = 400;
 
 /** Typed command: the same path as a spoken one, without speech recognition. */
-export function TextCommand({ device }: { device: DeviceView }) {
+export function TextCommand({ device, className }: { device: DeviceView; className?: string }) {
   const http = useHttp();
   const connection = useConnection();
   const command = useCommand<TextResult>(http);
@@ -31,30 +36,34 @@ export function TextCommand({ device }: { device: DeviceView }) {
   };
 
   return (
-    <section className="card stack" aria-labelledby="text-title">
-      <h2 id="text-title">Gõ lệnh</h2>
-      <form className="stack" onSubmit={e => { void submit(e); }}>
-        <div className="field">
-          <label htmlFor="text-input">Câu lệnh cho trợ lý</label>
-          <input
-            id="text-input" data-testid="text-input" className="input" value={text} autoComplete="off" enterKeyHint="send"
+    <SectionCard titleId="text-title" title="Gõ lệnh" icon={MessageSquareText} className={className}
+      description="Gõ câu như khi nói với trợ lý.">
+      <form className="grid gap-3" onSubmit={e => { void submit(e); }}>
+        <div className="grid gap-2">
+          <Label htmlFor="text-input">Câu lệnh cho trợ lý</Label>
+          <Input
+            id="text-input" data-testid="text-input" value={text} autoComplete="off" enterKeyHint="send"
             placeholder="Ví dụ: bật đèn" disabled={!!lock} onChange={e => setText(e.target.value)} aria-describedby="text-count"
+            aria-invalid={length > MAX_CHARS || undefined}
           />
-          <span id="text-count" className={length > MAX_CHARS ? 'error-text' : 'muted'}>{length}/{MAX_CHARS} ký tự</span>
+          <span id="text-count" className={cn('text-xs tabular-nums', length > MAX_CHARS ? 'font-medium text-destructive' : 'text-muted-foreground')}>
+            {length}/{MAX_CHARS} ký tự
+          </span>
         </div>
         <Button type="submit" data-testid="text-send" variant="primary" disabled={invalid || !!lock || sending}>
+          <SendHorizontal aria-hidden="true" />
           {sending ? 'Đang gửi…' : 'Gửi lệnh'}
         </Button>
       </form>
-      {lock && <p className="muted" data-testid="text-lock">{lock}</p>}
+      {lock && <p className="text-sm text-muted-foreground" data-testid="text-lock">{lock}</p>}
       <CommandStatus state={command.state} error={command.error} testId="text-state" what="câu lệnh" />
       {result && (
-        <div className="stack" data-testid="text-result" aria-live="polite">
-          <p><span className="muted">Bạn:</span> {result.transcript}</p>
-          <p><span className="muted">Trợ lý:</span> <strong>{result.reply}</strong></p>
+        <div className="grid gap-2 rounded-md bg-muted px-3 py-3 text-sm" data-testid="text-result" aria-live="polite">
+          <p><span className="text-muted-foreground">Bạn:</span> {result.transcript}</p>
+          <p><span className="text-muted-foreground">Trợ lý:</span> <strong>{result.reply}</strong></p>
           <ConversationLinkSlot result={result} />
         </div>
       )}
-    </section>
+    </SectionCard>
   );
 }

@@ -15,9 +15,12 @@ export function CommandStatus({ state, error, testId, what }: Props) {
   if (!state) return null;
   const message = commandMessage(state, error, what);
   return (
-    <div className="stack" style={{ gap: 6 }}>
+    <div className="grid gap-1.5">
       <div><StatusBadge kind={state} testId={testId} /></div>
-      {message && <p className={state === 'failed' ? 'error-text' : 'muted'} role={state === 'sending' ? undefined : 'alert'}>{message}</p>}
+      {message && (
+        <p className={state === 'failed' ? 'text-sm font-medium text-destructive' : 'text-sm text-muted-foreground'}
+          role={state === 'sending' ? undefined : 'alert'}>{message}</p>
+      )}
     </div>
   );
 }
