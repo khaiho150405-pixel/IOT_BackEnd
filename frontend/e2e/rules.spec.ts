@@ -41,6 +41,17 @@ async function openRules(page: Page, openGuest: () => Promise<void>, signIn: () 
   await expect(page.getByRole('heading', { name: 'Luật tự động (nếu – thì)' })).toBeVisible();
 }
 
+async function checkLayout(page: Page) {
+  await noHorizontalScroll(page);
+  await bigEnoughTargets(page);
+  const main = page.locator('#main');
+  await expect(main.locator('[style]')).toHaveCount(0);
+  const overflowing = await main.locator('[data-slot="card"]').evaluateAll(elements =>
+    elements.filter(element => element.scrollWidth > element.clientWidth).map(element => element.getAttribute('aria-labelledby')),
+  );
+  expect(overflowing, 'cards should contain their content').toEqual([]);
+}
+
 // Leave no rule behind: later specs reconnect the board and move the sensor.
 test.afterEach(async ({ page, sim }) => {
   await clock({ reset: true });
@@ -60,6 +71,11 @@ test.describe('luật tự động', () => {
     await sim.ack('ok');
     await openRules(page, openGuest, signIn);
     await expect(page.getByTestId('rules-empty')).toBeVisible();
+    await checkLayout(page);
+    await page.getByTestId('rule-condition-sensor').press('ArrowDown');
+    await expect(page.getByTestId('rule-condition-time')).toBeFocused();
+    await expect(page.getByTestId('rule-condition-time')).toHaveAttribute('aria-checked', 'true');
+    await checkLayout(page);
 
     await page.getByTestId('rule-sample').click();
     await expect(page.getByText('3. Xem trước')).toHaveAttribute('aria-current', 'step');
@@ -70,8 +86,10 @@ test.describe('luật tự động', () => {
     await page.getByLabel('Giữ liên tục (giây)').fill('3');
     await page.getByTestId('rule-next').click();
     await expect(page.getByTestId('rule-action-led')).toHaveAttribute('aria-checked', 'true');
+    await checkLayout(page);
     await page.getByTestId('rule-next').click();
     await expect(page.getByTestId('rule-preview')).toContainText('Nếu độ ẩm vượt 85 % liên tục 3 giây thì bật đèn.');
+    await checkLayout(page);
     await page.getByTestId('rule-save').click();
     const item = page.locator('[data-testid^="rule-result-line-"]').first();
     await expect(item).toContainText('Chưa chạy lần nào.');
@@ -84,8 +102,13 @@ test.describe('luật tự động', () => {
     await page.waitForTimeout(5_000);
     await expect(page.getByTestId('rule-runs').locator('li')).toHaveCount(1);
 
-    await noHorizontalScroll(page);
-    await bigEnoughTargets(page);
+    const toggle = page.getByRole('switch', { name: /Nếu độ ẩm/ });
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await toggle.press('Space');
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await checkLayout(page);
     await expectNoSeriousA11y('luật');
     await shot('luat');
     await sim.sensor(27.4, 61);

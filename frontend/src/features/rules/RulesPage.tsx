@@ -1,21 +1,34 @@
-import './rules.css';
 import { useState } from 'react';
+import { Check, CircleAlert, CircleMinus, History, ListChecks, LoaderCircle, Trash2, X } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useConnection, useDevices, useHttp } from '../../api/services';
 import type { Connection, DeviceView } from '../../api/types';
 import { useCommand } from '../../api/useCommand';
-import { Button, ScreenState, formatDateTime, formatTime } from '../../ui';
-import { CommandStatus } from '../control/CommandStatus';
+import { Badge } from '../../components/ui/badge';
+import type { BadgeVariant } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Card, CardContent, CardHeader } from '../../components/ui/card';
+import { Switch } from '../../components/ui/switch';
+import { ScreenState, formatDateTime, formatTime } from '../../ui';
+import { CommandFeedback } from '../schedules/CommandFeedback';
 import type { Rule, RuleRun, RunResult } from './data';
 import { useRulesData } from './data';
-import { RESULT } from './describe';
 import { RuleWizard } from './RuleWizard';
 
-export function RunBadge({ result, testId }: { result: RunResult; testId?: string }) {
-  const r = RESULT[result];
+const RESULT: Record<RunResult, { Icon: LucideIcon; label: string; variant: BadgeVariant }> = {
+  ok: { Icon: Check, label: 'Đã chạy', variant: 'success' },
+  running: { Icon: LoaderCircle, label: 'Đang chạy', variant: 'warning' },
+  unconfirmed: { Icon: CircleAlert, label: 'Chưa xác nhận', variant: 'warning' },
+  failed: { Icon: X, label: 'Lỗi', variant: 'destructive' },
+  skipped: { Icon: CircleMinus, label: 'Bỏ qua', variant: 'neutral' },
+};
+
+function RunBadge({ result, testId }: { result: RunResult; testId?: string }) {
+  const { Icon, label, variant } = RESULT[result];
   return (
-    <span className="badge" data-tone={r.tone} data-state={result} data-testid={testId}>
-      <span className="badge-icon" aria-hidden="true">{r.icon}</span><span>{r.label}</span>
-    </span>
+    <Badge variant={variant} data-state={result} data-testid={testId}>
+      <Icon aria-hidden="true" />{label}
+    </Badge>
   );
 }
 
@@ -45,53 +58,83 @@ function RuleList({ deviceId, rules, runs, lock, onChanged }: { deviceId: string
 
   return (
     <>
-      <section className="card stack" aria-labelledby="rules-title">
-        <h2 id="rules-title">Luật đã lưu</h2>
-        {rules.length === 0 ? <p className="muted" data-testid="rules-empty">Chưa có luật nào.</p> : (
-          <ul className="list">
-            {rules.map(rule => {
-              const run = lastRun(rule);
-              return (
-                <li key={rule.id} className="rule-item" data-testid={`rule-${rule.id}`}>
-                  <strong>{rule.summary}</strong>
-                  <span className="muted">{rule.enabled ? 'đang bật' : 'đã tạm dừng'} · chờ {rule.cooldownSeconds} giây giữa hai lần · tối đa {rule.maxPerHour} lần/giờ</span>
-                  {rule.lastResult ? (
-                    <span className="stack" style={{ gap: 4 }} data-testid={`rule-result-line-${rule.id}`}>
-                      <span className="row"><RunBadge result={rule.lastResult} testId={`rule-result-${rule.id}`} />
-                        <span className="muted">lúc {formatDateTime(rule.lastRunAt)}</span></span>
-                      {rule.lastDetail && <span className="muted">{rule.lastDetail}</span>}
-                      {run && ledLine(run.ledConfirmed) && <span className="muted">{ledLine(run.ledConfirmed)}</span>}
-                    </span>
-                  ) : <span className="muted" data-testid={`rule-result-line-${rule.id}`}>Chưa chạy lần nào.</span>}
-                  <div className="row">
-                    <Button disabled={!!lock || command.state === 'sending'} onClick={() => { void act(rule, 'toggle'); }}
-                      aria-label={`${rule.enabled ? 'Tạm dừng' : 'Bật lại'} luật: ${rule.summary}`}>{rule.enabled ? 'Tạm dừng' : 'Bật lại'}</Button>
-                    <Button variant="danger" disabled={!!lock || command.state === 'sending'} data-testid={`rule-delete-${rule.id}`}
-                      aria-label={`Xóa luật: ${rule.summary}`} onClick={() => { void act(rule, 'delete'); }}>Xóa</Button>
+      <Card role="region" aria-labelledby="rules-title">
+        <CardHeader>
+          <h3 id="rules-title" className="flex items-center gap-2">
+            <ListChecks aria-hidden="true" className="size-[18px] text-accent-foreground" strokeWidth={1.75} />
+            Luật đã lưu
+          </h3>
+        </CardHeader>
+        <CardContent>
+          {rules.length === 0 ? <p className="text-sm text-muted-foreground" data-testid="rules-empty">Chưa có luật nào.</p> : (
+            <ul role="list" className="grid gap-3">
+              {rules.map(rule => {
+                const run = lastRun(rule);
+                const disabled = !!lock || command.state === 'sending';
+                return (
+                  <li key={rule.id} data-testid={`rule-${rule.id}`}>
+                    <Card className="gap-3 bg-background p-3 shadow-none">
+                      <div className="grid gap-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 id={`rule-summary-${rule.id}`}>{rule.summary}</h4>
+                          <Switch checked={rule.enabled} disabled={disabled} aria-labelledby={`rule-summary-${rule.id}`}
+                            onCheckedChange={() => { void act(rule, 'toggle'); }} />
+                        </div>
+                        <p className="text-sm text-muted-foreground">
+                          {rule.enabled ? 'Đang bật' : 'Đã tạm dừng'} · chờ {rule.cooldownSeconds} giây giữa hai lần · tối đa {rule.maxPerHour} lần/giờ
+                        </p>
+                      </div>
+                      <div className="grid gap-1 text-sm text-muted-foreground" data-testid={`rule-result-line-${rule.id}`}>
+                        {rule.lastResult ? (
+                          <>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <RunBadge result={rule.lastResult} testId={`rule-result-${rule.id}`} />
+                              <span className="tabular-nums">lúc {formatDateTime(rule.lastRunAt)}</span>
+                            </div>
+                            {rule.lastDetail && <p>{rule.lastDetail}</p>}
+                            {run && ledLine(run.ledConfirmed) && <p>{ledLine(run.ledConfirmed)}</p>}
+                          </>
+                        ) : <p>Chưa chạy lần nào.</p>}
+                      </div>
+                      <Button type="button" size="sm" variant="destructive" className="w-fit" disabled={disabled} data-testid={`rule-delete-${rule.id}`}
+                        aria-label={`Xóa luật: ${rule.summary}`} onClick={() => { void act(rule, 'delete'); }}>
+                        <Trash2 aria-hidden="true" />Xóa
+                      </Button>
+                      {target === rule.id && command.state !== 'confirmed' &&
+                        <CommandFeedback state={command.state} error={command.error} testId="rule-cmd-state" what="lệnh sửa luật" />}
+                    </Card>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+      <Card role="region" aria-labelledby="rule-runs-title">
+        <CardHeader>
+          <h3 id="rule-runs-title" className="flex items-center gap-2">
+            <History aria-hidden="true" className="size-[18px] text-accent-foreground" strokeWidth={1.75} />
+            Lần chạy gần đây
+          </h3>
+        </CardHeader>
+        <CardContent>
+          {runs.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có lần chạy nào.</p> : (
+            <ul role="list" className="grid divide-y text-sm" data-testid="rule-runs">
+              {runs.map(run => (
+                <li key={run.id} className="grid gap-1 py-3 first:pt-0 last:pb-0">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <RunBadge result={run.result} />
+                    <span className="tabular-nums text-muted-foreground">{formatDateTime(run.triggeredAt)}</span>
                   </div>
-                  {target === rule.id && command.state && command.state !== 'confirmed' &&
-                    <CommandStatus state={command.state} error={command.error} testId="rule-cmd-state" what="lệnh sửa luật" />}
+                  <p className="font-medium">{run.trigger}</p>
+                  {run.detail && <p className="text-muted-foreground">{run.detail}</p>}
+                  {ledLine(run.ledConfirmed) && <p className="text-muted-foreground">{ledLine(run.ledConfirmed)}</p>}
                 </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-      <section className="card stack" aria-labelledby="rule-runs-title">
-        <h2 id="rule-runs-title">Lần chạy gần đây</h2>
-        {runs.length === 0 ? <p className="muted">Chưa có lần chạy nào.</p> : (
-          <ul className="list" data-testid="rule-runs">
-            {runs.map(run => (
-              <li key={run.id} className="rule-item">
-                <span className="row"><RunBadge result={run.result} /><span className="muted">{formatDateTime(run.triggeredAt)}</span></span>
-                <span>{run.trigger}</span>
-                {run.detail && <span className="muted">{run.detail}</span>}
-                {ledLine(run.ledConfirmed) && <span className="muted">{ledLine(run.ledConfirmed)}</span>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
     </>
   );
 }
@@ -108,16 +151,14 @@ function DeviceRules({ device }: { device: DeviceView }) {
     return <ScreenState kind="loading" />;
   }
   return (
-    <div className="stack">
+    <div className="grid gap-4">
       {connection.server !== 'online' && (
-        <p className="error-text" role="status">Mất kết nối máy chủ. Danh sách dưới đây là bản lúc {formatTime(data.loadedAt)}; luật đã lưu vẫn do máy chủ chạy.</p>
+        <p className="rounded-lg bg-warning-soft p-3 text-sm text-warning" role="status">Mất kết nối máy chủ. Danh sách dưới đây là bản lúc {formatTime(data.loadedAt)}; luật đã lưu vẫn do máy chủ chạy.</p>
       )}
-      {lock && connection.server === 'online' && <p className="muted">{lock}</p>}
-      <div className="grid-2">
-        <div className="stack">
-          {device.canControl && <RuleWizard deviceId={device.id} lock={lock} full={data.rules.length >= data.limits.maxRules} onSaved={reloadNow} />}
-        </div>
-        <div className="stack">
+      {lock && connection.server === 'online' && <p className="text-sm text-muted-foreground">{lock}</p>}
+      <div className={device.canControl ? 'grid items-start gap-4 md:grid-cols-2' : 'grid gap-4'}>
+        {device.canControl && <RuleWizard deviceId={device.id} lock={lock} full={data.rules.length >= data.limits.maxRules} onSaved={reloadNow} />}
+        <div className="grid min-w-0 gap-4">
           <RuleList deviceId={device.id} rules={data.rules} runs={data.runs} lock={lock} onChanged={reloadNow} />
         </div>
       </div>
@@ -129,7 +170,7 @@ function DeviceRules({ device }: { device: DeviceView }) {
 export function RulesPage() {
   const { devices, primary } = useDevices();
   return (
-    <div className="stack">
+    <div className="grid gap-4">
       <h2>Luật tự động (nếu – thì)</h2>
       {devices === null ? <ScreenState kind="loading" />
         : !primary ? <ScreenState kind="empty" title="Chưa có thiết bị" hint="Bật ESP32 để nó kết nối với máy chủ một lần." />

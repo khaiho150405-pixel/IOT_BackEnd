@@ -1,4 +1,4 @@
-import type { RuleAction, RuleCondition, RunResult } from './data';
+import type { RuleAction, RuleCondition } from './data';
 
 const DAY_NAMES = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const comma = (value: number) => String(value).replace('.', ',');
@@ -24,14 +24,6 @@ export function actionText(a: RuleAction): string {
 }
 
 export const ruleSentence = (c: RuleCondition, a: RuleAction) => `Nếu ${conditionText(c)} thì ${actionText(a)}.`;
-
-export const RESULT: Record<RunResult, { icon: string; label: string; tone: 'ok' | 'warn' | 'err' | 'off' }> = {
-  ok: { icon: '✓', label: 'Đã chạy', tone: 'ok' },
-  running: { icon: '…', label: 'Đang chạy', tone: 'warn' },
-  unconfirmed: { icon: '!', label: 'Chưa xác nhận', tone: 'warn' },
-  failed: { icon: '×', label: 'Lỗi', tone: 'err' },
-  skipped: { icon: '⊘', label: 'Bỏ qua', tone: 'off' },
-};
 
 /** Client-side checks with the backend's limits, so the preview says what is wrong before sending. */
 export function conditionProblem(c: RuleCondition): string | null {
