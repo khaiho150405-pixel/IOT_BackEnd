@@ -10,7 +10,13 @@ Nhánh `web/hd` (từ `feature/web-app` 2f7bd8b), thư mục `wt-aiot/web-nb`.
 - [x] Đã thử tay: chạy 3 lần liên tiếp trên cùng `backend/.demo` (dữ liệu giữ nguyên, không seed lại, tắt êm ~0,1 s); API: cảm biến 24h/7d, hội thoại, lịch, hẹn giờ, luật, cảnh báo, nhạc, đèn có ACK, `/api/public/mode` qua HTTPS.
 - [x] Unit: `backend/test/web/demo.test.ts`, `build-if-stale.test.ts`, `check-public.test.ts` (thêm ca), `frontend/src/app/demo.test.tsx`. E2E: `frontend/e2e/demo.spec.ts` (chỉ project 390).
 - [x] Bàn giao: README (mục Web app: cài, demo, chạy thật), `Khoi-dong-AIoT.bat` tự build (đoạn build chạy thử riêng bằng bản sao thay supervisor bằng `echo`), KHOI-DONG-THU-CONG.md, `backend/.env.example` mục Web app (tiếng Việt), OPERATIONS 1/1b, CHECKLIST bước 0, CONTRACTS, SECURITY, SECURITY-REVIEW, ACCEPTANCE.
-- [ ] `npm run check` xanh.
+- [x] Kiểm (2026-12-03). `npm run check` trọn bộ bị Claude Code dừng giữa chừng vì máy thiếu RAM (không phải lỗi test), nên theo điều phối chạy từng bước riêng, tắt hết sau mỗi bước:
+  1. lint + typecheck backend/frontend: xanh.
+  2. unit backend: 220/220 (sửa `app-shell.test.ts`: đếm 12 module vì thêm DemoModule).
+  3. unit frontend: 154/154 (18 tệp).
+  4. build frontend + backend: xanh. check:public: sạch.
+  5. e2e backend: 4/4 (dưới khóa `.e2e.lock`).
+  6. e2e frontend `--project=390 --workers=1`: 59/59 (gồm `demo.spec.ts`), 6,8 phút.
 
 ## Lệch so với yêu cầu
 
