@@ -4,7 +4,33 @@ Bằng chứng cho từng ca SPEC 8, Mức 1 và Mức 2. Phần không tự đ�
 
 Mọi kiểm thử tự động chạy trên laptop phát triển với backend giả lập (`backend/scripts/e2e-server.mjs`: cổng ngẫu nhiên, ESP32 giả lập theo đúng giao thức firmware, Ollama và voice bridge giả). Không có board, điện thoại, model hay tunnel thật.
 
-## Lần chạy cuối: `npm run check:full` trọn bộ, XANH
+## UI mới v2: `npm run check:full` (2026-12-03), ĐỎ vì một lỗi mã ở Nhật ký (LG)
+
+`feature/web-app` = 7798074 (UI-A, B1, B1b, B2, B3, B4, LG), kiểm trên nhánh `web/final`. Một lần chạy trọn bộ, không bị ngắt vì RAM, máy không có worker khác, dưới khóa `.e2e.lock`, Playwright một worker, Chromium 159.0.8154.6. Bắt đầu 15:04:11, xong 15:30:16 (giờ Việt Nam; 26 phút 5 giây).
+
+| Bước | Kết quả | Thời gian |
+|---|---|---|
+| lint backend, lint frontend | Xanh | 13,8 s, 19,1 s |
+| typecheck backend, typecheck frontend | Xanh | 20,6 s, 22,0 s |
+| unit backend | 231/231 | 89,3 s |
+| unit frontend | 170/170 (21 tệp) | 36,2 s |
+| build frontend, build backend | Xanh | 24,3 s, 23,9 s |
+| check:public | Xanh | 0,3 s |
+| e2e backend | 4/4 | 171,9 s |
+| e2e frontend 360/390/1440 (76 ca mỗi kích thước, 228 lượt) | **192 đạt, 30 bỏ qua có chủ ý, 6 hỏng** | 1140,2 s (19,0 phút) |
+
+Theo kích thước: 360: 59 đạt, 15 bỏ qua, 2 hỏng; 390: 74 đạt, 2 hỏng; 1440: 59 đạt, 15 bỏ qua, 2 hỏng. Bỏ qua có chủ ý: các ca chỉ chạy ở 390 (đo độ trễ, offline, demo, `layout.spec.ts`, phần bố cục của `room.spec.ts`; phần 1280 × 800 của hai spec này chạy trong project 390). Hai ca hỏng, mỗi ca ở cả ba kích thước:
+
+1. **`room.spec.ts` "khởi động lại thật đổi lý do và lần khởi động…": lỗi test, đã sửa.** `sim.reset` giữ lý do khởi động lần trước; `logs.spec.ts` (chạy trước) đã khởi động lại ESP32 giả với lý do 9 (brownout), nên bước chờ "brownout" qua ngay trước khi lần khởi động lại của chính ca này tới, và giờ khởi động được ghi là giờ cũ (15:14 so với 15:15). Sửa (4 dòng): khởi động lại với lý do 1 và chờ hết "brownout" trước, rồi mới khởi động lại với lý do 9.
+2. **`logs.spec.ts` "chủ: ba tab có dòng, lọc…, tìm…": một lỗi test (đã sửa) và một LỖI MÃ (chưa sửa, báo Dev).**
+   - Lỗi test (3 dòng): tìm "tắt đèn" khớp cả phần chi tiết (backend tìm trong message, detail, actor, action, ...), nên dòng "Gửi câu cho trợ lý" có câu "tắt đèn" (do `control.spec.ts` gõ, chạy trước) hợp lệ nhưng test chỉ đọc dòng tiêu đề. Sửa: kiểm cả nội dung dòng (gồm "Chi tiết").
+   - **Lỗi mã (gói LG), `backend/src/web/logs/sources.ts` `lowerFunction()`:** hàm SQLite `aiot_lower` được đăng ký một lần cho mỗi kết nối sql.js và ghi nhớ bằng `WeakSet`, nhưng `Database.export()` của sql.js (TypeORM `autoSave` gọi sau mỗi lần ghi) đóng rồi mở lại cơ sở dữ liệu nên mất hàm tự định nghĩa. Từ lần ghi đầu tiên sau khi đăng ký, mọi lần tìm theo chữ (`q`) ở tab Thao tác/Thiết bị trả 500 cho tới khi khởi động lại backend; unit test dùng DB trong bộ nhớ (không `export`) nên không thấy. Log backend e2e: `[Web] Unhandled error: QueryFailedError: no such function: aiot_lower … at readSource (src/web/logs/sources.ts:221)`; màn hình: "Không tải được nhật ký · Internal server error". Tái hiện riêng: `new SQL.Database()`, `create_function('aiot_lower', …)`, `export()`, rồi `SELECT aiot_lower('x')` → "no such function". Hướng sửa gợi ý: đăng ký lại hàm trước mỗi truy vấn tìm (bỏ bộ nhớ `WeakSet`, `create_function` rẻ), hoặc đăng ký lại sau mỗi lần lưu; thêm unit test có `export()` giữa hai lần tìm.
+
+**Chạy lại sau khi sửa hai lỗi test** (`control.spec.ts` + `logs.spec.ts` + `room.spec.ts`, đúng thứ tự như lượt đầy đủ, 360/390/1440, 3,5 phút): 57 đạt, 10 bỏ qua có chủ ý, 2 hỏng. `room.spec.ts` đạt ở cả ba kích thước; `logs.spec.ts` đạt ở 360 và hỏng ở 390, 1440 đúng do lỗi mã trên (tìm "tắt đèn" trả 500). Cần Dev sửa `lowerFunction()` rồi chạy lại `logs.spec.ts` ở ba kích thước.
+
+Spec và test mới từ lần nghiệm thu trước (gói QA, f3949e0): e2e `layout.spec.ts` (UI-A: banner, cuộn dọc, topbar, card đăng nhập, icon, chữ), `logs.spec.ts` (LG: Nhật ký, khách 401, thành viên 403, chủ đủ ba tab), `demo.spec.ts` (HD); mở rộng `room.spec.ts` (B1, B1b: KPI, Bento 1280, khoảng trống Đèn/Nhạc), `push.spec.ts`, `schedules.spec.ts`, `conversations.spec.ts`, `environment.spec.ts`, `rules.spec.ts`, `system.spec.ts`, `alerts.spec.ts`, `smoke.spec.ts`, `support/layout.ts` (đích chạm 44 px điện thoại, 32 px máy tính). Unit: backend `logs.test.ts`, `demo.test.ts`, `build-if-stale.test.ts`; frontend `nav.test.ts`, `ConnBanner.test.tsx`, `logs.test.tsx`, `demo.test.tsx`.
+
+## Lần chạy trước (gói QA): `npm run check:full` trọn bộ, XANH
 
 `feature/web-app` = `web/qa` f3949e0 (đủ Mức 1, Mức 2, QA). Một lần chạy, không ngắt, dưới khóa e2e, Playwright một worker, Chromium 159.0.8154.6. Bắt đầu 2026-12-02 22:58:06 UTC, xong 23:21:47 UTC (23 phút 41 giây).
 

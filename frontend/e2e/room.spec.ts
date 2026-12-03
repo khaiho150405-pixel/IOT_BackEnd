@@ -71,6 +71,10 @@ test.describe('Phòng: chủ nhà', () => {
   test('khởi động lại thật đổi lý do và lần khởi động; kết nối lại cùng uptime thì không', async ({ page, openGuest, signIn, sim }) => {
     await openGuest();
     await signIn();
+    // sim.reset keeps the last reset reason: an earlier spec (logs.spec) may have left "brownout" already,
+    // so first boot with another reason, or the wait below would pass before our own reboot arrives.
+    await sim.reboot(1);
+    await expect(page.getByTestId('diag-reset')).not.toHaveText(/brownout/, { timeout: 20_000 });
     await sim.reboot(9);
     await expect(page.getByTestId('diag-reset')).toHaveText(/brownout/, { timeout: 20_000 });
     const boot = await page.getByTestId('diag-boot').textContent();

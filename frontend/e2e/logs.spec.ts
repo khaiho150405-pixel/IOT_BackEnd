@@ -133,7 +133,9 @@ test.describe('nhật ký', () => {
     // Search (label of the action, Vietnamese with accents).
     await page.getByTestId('log-search').fill('tắt đèn');
     await page.getByTestId('log-apply').click();
-    await expect.poll(async () => (await rows(page).getByTestId('log-message').allTextContents()).every(t => t.toLowerCase().includes('tắt đèn'))).toBe(true);
+    // The search also matches the detail (e.g. "Gửi câu cho trợ lý" whose sentence was "tắt đèn" in control.spec):
+    // check the whole row, including the collapsed "Chi tiết", not only the title line.
+    await expect.poll(async () => (await rows(page).allTextContents()).every(t => t.toLowerCase().includes('tắt đèn'))).toBe(true);
     await expect(rows(page).first()).toBeVisible();
     await page.getByRole('button', { name: 'Xóa lọc' }).click();
 
