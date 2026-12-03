@@ -21,7 +21,7 @@ import {
   DEFAULT_SOURCES, LEVELS, NO_FILTERS, TABS, append, csvFileName, fileQuery, formatSize, hasFilters, levelInfo, logsQuery, prepend,
   resultLabel, slugOf, sourceLabel, tabFromSlug,
 } from './format';
-import { actionText, messageText } from './labels';
+import { actionText, detailText, messageText } from './labels';
 import { WIDE_QUERY, useMediaQuery } from './useMediaQuery';
 
 type Load =
@@ -76,7 +76,7 @@ function LogTableRow({ item, fresh, onOpen }: { item: LogItem; fresh: boolean; o
           {fresh && <Badge variant="success">Mới</Badge>}
           <span className="min-w-0 truncate" data-testid="log-message">
             <Message item={item} />
-            {item.detail && <span className="ms-2 text-muted-foreground">{item.detail}</span>}
+            {item.detail && <span className="ms-2 text-muted-foreground">{detailText(item.detail)}</span>}
           </span>
         </button>
       </TableCell>
@@ -105,7 +105,7 @@ function LogCard({ item, fresh, onOpen }: { item: LogItem; fresh: boolean; onOpe
         </span>
         <span className="line-clamp-2 min-w-0 text-sm break-words [overflow-wrap:anywhere]" data-testid="log-message"><Message item={item} /></span>
         {(item.detail || meta) && (
-          <span className="truncate text-xs text-muted-foreground">{[meta, item.detail].filter(Boolean).join(' · ')}</span>
+          <span className="truncate text-xs text-muted-foreground">{[meta, item.detail && detailText(item.detail)].filter(Boolean).join(' · ')}</span>
         )}
       </button>
     </li>
@@ -147,7 +147,7 @@ function LogDetail({ item }: { item: LogItem }) {
       {result && <DetailRow label="Kết quả">{result}</DetailRow>}
       {item.detail && (
         <DetailRow label="Chi tiết">
-          <span className="block rounded-md bg-muted px-3 py-2 font-mono text-xs whitespace-pre-wrap">{item.detail}</span>
+          <span className="block rounded-md bg-muted px-3 py-2 font-mono text-xs whitespace-pre-wrap">{detailText(item.detail)}</span>
         </DetailRow>
       )}
     </dl>
