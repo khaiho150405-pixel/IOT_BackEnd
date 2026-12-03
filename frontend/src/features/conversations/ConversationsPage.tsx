@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { Search } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api/errors';
 import { useDevices, useHttp, useServices } from '../../api/services';
-import { Button, ScreenState, StatusBadge, formatDateTime } from '../../ui';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Card, CardContent } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import { NativeSelect } from '../../components/ui/native-select';
+import { ScreenState, StatusBadge, formatDateTime } from '../../ui';
 import type { ConversationItem, ConversationPage, Filters } from './format';
 import { INTENT_LABELS, NO_FILTERS, SOURCE_LABELS, filterQuery, intentLabel, outcomeOf, providerLabel, sourceLabel, stages } from './format';
-import './conversations.css';
 
 type Load =
   | { kind: 'loading' }
@@ -18,22 +24,32 @@ const asApiError = (error: unknown) => (error instanceof ApiError ? error : new 
 function Turn({ item, highlighted }: { item: ConversationItem; highlighted: boolean }) {
   const outcome = outcomeOf(item.outcome);
   return (
-    <li className="card stack chat-item" data-testid={`chat-item-${item.id}`} data-highlighted={highlighted || undefined}
+    <li className="min-w-0 rounded-xl data-highlighted:ring-2 data-highlighted:ring-ring" data-testid={`chat-item-${item.id}`} data-highlighted={highlighted || undefined}
       tabIndex={highlighted ? -1 : undefined} aria-current={highlighted ? 'true' : undefined}>
-      <div className="row chat-head">
-        <time dateTime={item.at}>{formatDateTime(item.at)}</time>
-        <span className="chip" data-testid="chat-source">{sourceLabel(item.source)}</span>
-        <span className="chip" data-testid="chat-intent">{intentLabel(item.intent)}</span>
-        <StatusBadge kind={outcome.kind} label={outcome.label} />
-      </div>
-      <p><span className="muted">{item.source === 'keyboard' ? 'Gõ:' : 'Nghe:'}</span> {item.transcript || '—'}</p>
-      <p><span className="muted">Trợ lý:</span> {item.reply ? <strong>{item.reply}</strong> : <span className="muted">(không có câu trả lời)</span>}</p>
-      <p className="muted">{`Trả lời bởi: ${providerLabel(item.provider)}`}</p>
-      <dl className="chat-latency" aria-label="Độ trễ từng khâu">
-        {stages(item).map(stage => (
-          <div key={stage.key} data-stage={stage.key}><dt>{stage.label}</dt><dd>{stage.value}</dd></div>
-        ))}
-      </dl>
+      <Card className="py-4">
+        <CardContent className="grid gap-3 px-4 md:px-5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+            <time className="text-sm font-semibold tabular-nums" dateTime={item.at}>{formatDateTime(item.at)}</time>
+            <Badge variant="outline" data-testid="chat-source">{sourceLabel(item.source)}</Badge>
+            <Badge variant="outline" className="max-w-full whitespace-normal" data-testid="chat-intent">{intentLabel(item.intent)}</Badge>
+            <StatusBadge kind={outcome.kind} label={outcome.label} />
+          </div>
+          <div className="grid gap-1">
+            <p><span className="text-muted-foreground">{item.source === 'keyboard' ? 'Gõ:' : 'Nghe:'}</span> {item.transcript || '—'}</p>
+            <p><span className="text-muted-foreground">Trợ lý:</span> {item.reply ? <strong>{item.reply}</strong> :
+              <span className="text-muted-foreground">(không có câu trả lời)</span>}</p>
+            <p className="text-sm text-muted-foreground">{`Trả lời bởi: ${providerLabel(item.provider)}`}</p>
+          </div>
+          <dl className="grid grid-cols-3 gap-x-2 gap-y-2 border-t pt-3 md:grid-cols-5" aria-label="Độ trễ từng khâu">
+            {stages(item).map(stage => (
+              <div key={stage.key} data-stage={stage.key} className="grid min-w-0 content-start gap-1">
+                <dt className="text-xs text-muted-foreground">{stage.label}</dt>
+                <dd><Badge variant="secondary" className="max-w-full rounded-md px-1.5 text-left whitespace-normal tabular-nums">{stage.value}</Badge></dd>
+              </div>
+            ))}
+          </dl>
+        </CardContent>
+      </Card>
     </li>
   );
 }
@@ -126,12 +142,12 @@ export function ConversationsPage() {
     const missing = highlight && !load.items.some(item => item.id === highlight);
     body = (
       <>
-        {missing && <p className="muted" data-testid="chat-missing">Lượt bạn mở không có trong danh sách đang xem (bị bộ lọc ẩn hoặc nằm ở trang sau).</p>}
-        <ol className="stack chat-list" aria-label="Các lượt hội thoại, mới nhất trước">
+        {missing && <p className="text-sm text-muted-foreground" data-testid="chat-missing">Lượt bạn mở không có trong danh sách đang xem (bị bộ lọc ẩn hoặc nằm ở trang sau).</p>}
+        <ol className="grid gap-3" aria-label="Các lượt hội thoại, mới nhất trước">
           {load.items.map(item => <Turn key={item.id} item={item} highlighted={item.id === highlight} />)}
         </ol>
         {load.nextCursor && (
-          <Button data-testid="chat-more" onClick={() => { void more(); }} disabled={loadingMore}>
+          <Button className="justify-self-start" variant="outline" data-testid="chat-more" onClick={() => { void more(); }} disabled={loadingMore}>
             {loadingMore ? 'Đang tải…' : 'Xem lượt cũ hơn'}
           </Button>
         )}
@@ -140,55 +156,59 @@ export function ConversationsPage() {
   }
 
   return (
-    <div className="stack">
+    <div className="grid min-w-0 gap-4">
       <h2>Hội thoại</h2>
-      <form className="card stack" onSubmit={apply} aria-label="Tìm và lọc hội thoại">
-        {devices && devices.length > 1 && (
-          <div className="field">
-            <label htmlFor="chat-device">Thiết bị</label>
-            <select id="chat-device" className="input" value={selected ?? ''} onChange={event => setDeviceId(event.target.value)}>
-              {devices.map(device => <option key={device.id} value={device.id}>{device.name}</option>)}
-            </select>
-          </div>
-        )}
-        <div className="field">
-          <label htmlFor="chat-q">Tìm theo chữ</label>
-          <input id="chat-q" data-testid="chat-search" className="input" type="search" value={draft.q} maxLength={200}
-            placeholder="Câu đã nói, đã gõ hoặc câu trả lời" onChange={event => setDraft({ ...draft, q: event.target.value })} />
-        </div>
-        <div className="chat-filters">
-          <div className="field">
-            <label htmlFor="chat-intent">Ý định</label>
-            <select id="chat-intent" className="input" value={draft.intent} onChange={event => setDraft({ ...draft, intent: event.target.value })}>
-              <option value="">Tất cả</option>
-              {Object.entries(INTENT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="chat-source">Nguồn</label>
-            <select id="chat-source" className="input" value={draft.source}
-              onChange={event => setDraft({ ...draft, source: event.target.value as Filters['source'] })}>
-              <option value="">Tất cả</option>
-              {Object.entries(SOURCE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="chat-from">Từ ngày</label>
-            <input id="chat-from" className="input" type="date" value={draft.from} max={draft.to || undefined}
-              onChange={event => setDraft({ ...draft, from: event.target.value })} />
-          </div>
-          <div className="field">
-            <label htmlFor="chat-to">Đến ngày</label>
-            <input id="chat-to" className="input" type="date" value={draft.to} min={draft.from || undefined}
-              onChange={event => setDraft({ ...draft, to: event.target.value })} />
-          </div>
-        </div>
-        <div className="row">
-          <Button type="submit" variant="primary" data-testid="chat-apply">Tìm</Button>
-          <Button type="button" onClick={clear} disabled={!filtered && !Object.values(draft).some(Boolean)}>Xóa lọc</Button>
-        </div>
-        <p className="muted">Mới nhất trước. Độ trễ đo riêng từng khâu; khâu chạy song song (tạo giọng trong lúc chờ đèn xác nhận) không cộng dồn.</p>
-      </form>
+      <Card className="py-4">
+        <CardContent className="min-w-0 px-4 md:px-5">
+          <form className="grid min-w-0 gap-3" onSubmit={apply} aria-label="Tìm và lọc hội thoại">
+            {devices && devices.length > 1 && (
+              <div className="grid min-w-0 gap-1.5 md:max-w-xs">
+                <Label htmlFor="chat-device">Thiết bị</Label>
+                <NativeSelect id="chat-device" value={selected ?? ''} onChange={event => setDeviceId(event.target.value)}>
+                  {devices.map(device => <option key={device.id} value={device.id}>{device.name}</option>)}
+                </NativeSelect>
+              </div>
+            )}
+            <div className="flex min-w-0 items-center gap-2">
+              <Label htmlFor="chat-q" className="sr-only">Tìm theo chữ</Label>
+              <Input id="chat-q" data-testid="chat-search" type="search" value={draft.q} maxLength={200}
+                placeholder="Tìm nội dung" onChange={event => setDraft({ ...draft, q: event.target.value })} />
+              <Button type="submit" data-testid="chat-apply"><Search aria-hidden="true" />Tìm</Button>
+              <Button type="button" variant="ghost" className="px-2.5" onClick={clear}
+                disabled={!filtered && !Object.values(draft).some(Boolean)}>Xóa lọc</Button>
+            </div>
+            <div className="-mx-1 flex min-w-0 gap-2 overflow-x-auto rounded-md px-1 py-1 md:grid md:grid-cols-4"
+              data-testid="chat-filters" role="group" aria-label="Ý định, nguồn và khoảng ngày" tabIndex={0}>
+              <div className="grid w-32 shrink-0 gap-1.5 md:w-auto">
+                <Label htmlFor="chat-intent">Ý định</Label>
+                <NativeSelect id="chat-intent" value={draft.intent} onChange={event => setDraft({ ...draft, intent: event.target.value })}>
+                  <option value="">Tất cả</option>
+                  {Object.entries(INTENT_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </NativeSelect>
+              </div>
+              <div className="grid w-32 shrink-0 gap-1.5 md:w-auto">
+                <Label htmlFor="chat-source">Nguồn</Label>
+                <NativeSelect id="chat-source" value={draft.source}
+                  onChange={event => setDraft({ ...draft, source: event.target.value as Filters['source'] })}>
+                  <option value="">Tất cả</option>
+                  {Object.entries(SOURCE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </NativeSelect>
+              </div>
+              <div className="grid w-36 shrink-0 gap-1.5 md:w-auto">
+                <Label htmlFor="chat-from">Từ ngày</Label>
+                <Input id="chat-from" type="date" value={draft.from} max={draft.to || undefined}
+                  onChange={event => setDraft({ ...draft, from: event.target.value })} />
+              </div>
+              <div className="grid w-36 shrink-0 gap-1.5 md:w-auto">
+                <Label htmlFor="chat-to">Đến ngày</Label>
+                <Input id="chat-to" type="date" value={draft.to} min={draft.from || undefined}
+                  onChange={event => setDraft({ ...draft, to: event.target.value })} />
+              </div>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+      <p className="text-sm text-muted-foreground">Mới nhất trước. Một số khâu chạy song song nên không cộng dồn độ trễ.</p>
       {body}
     </div>
   );

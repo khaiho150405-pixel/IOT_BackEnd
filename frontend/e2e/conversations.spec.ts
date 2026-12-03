@@ -75,6 +75,9 @@ test.describe('hội thoại', () => {
     await expect(items).toHaveCount(2);
     await page.getByLabel('Ý định').selectOption('led_on');
     await page.getByLabel('Nguồn').selectOption('keyboard');
+    const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+    await page.getByLabel('Từ ngày').fill(day);
+    await page.getByLabel('Đến ngày').fill(day);
     await page.getByTestId('chat-apply').click();
     await expect(items).toHaveCount(1);
     const first = page.getByTestId(`chat-item-${created[0]}`);
@@ -84,15 +87,28 @@ test.describe('hội thoại', () => {
     await expect(first.locator('[data-stage="asr"] dd')).toHaveText('Không áp dụng');
     await expect(first.locator('[data-stage="total"] dd')).toHaveText(/^\d+(,\d)? (ms|s)$/);
     await expect(first.locator('[data-stage="llm"] dd')).toHaveText(/^\d+(,\d)? (ms|s)$/);
+    await expect(first.locator('[data-stage="llm"] [data-slot="badge"]')).toHaveCSS('font-variant-numeric', 'tabular-nums');
 
     await noHorizontalScroll(page);
     await bigEnoughTargets(page);
-    // Every filter field stays inside the card (date inputs are wide by default).
-    const card = await page.getByRole('form', { name: 'Tìm và lọc hội thoại' }).boundingBox();
-    for (const label of ['Từ ngày', 'Đến ngày']) {
-      const box = (await page.getByLabel(label).boundingBox())!;
-      expect(box.x + box.width, label).toBeLessThanOrEqual(card!.x + card!.width);
+    await expect(page.locator('main [style]')).toHaveCount(0);
+    const form = page.getByRole('form', { name: 'Tìm và lọc hội thoại' });
+    const filters = page.getByTestId('chat-filters');
+    const formBox = (await form.boundingBox())!;
+    const filterBox = (await filters.boundingBox())!;
+    expect(filterBox.x + filterBox.width).toBeLessThanOrEqual(formBox.x + formBox.width + 4);
+    if (testInfo.project.name === '390') {
+      expect(await filters.evaluate(el => el.scrollWidth)).toBeGreaterThan(filterBox.width);
     }
+    // Each field can be brought fully into view by scrolling the row, even the rightmost date.
+    for (const label of ['Ý định', 'Nguồn', 'Từ ngày', 'Đến ngày']) {
+      const field = filters.getByLabel(label);
+      await field.scrollIntoViewIfNeeded();
+      const box = (await field.boundingBox())!;
+      expect(box.x, label).toBeGreaterThanOrEqual(filterBox.x);
+      expect(box.x + box.width, label).toBeLessThanOrEqual(filterBox.x + filterBox.width);
+    }
+    await noHorizontalScroll(page);
     await expectNoSeriousA11y('hội thoại');
     await first.evaluate(element => element.scrollIntoView({ block: 'start' }));
     await shot('hoi-thoai');
