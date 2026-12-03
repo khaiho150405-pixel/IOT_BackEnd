@@ -82,24 +82,35 @@ describe('LogsPage', () => {
     const rows = await screen.findAllByTestId('log-row');
     expect(rows.map(r => r.dataset.id)).toEqual(['audit:2', 'audit:1']);
     expect(within(rows[0]!).getByTestId('log-level').textContent).toBe('Cảnh báo');
-    expect(within(rows[0]!).getByText(/Kết quả: Bị từ chối/)).toBeTruthy();
+    expect(within(rows[0]!).getByText(/Bị từ chối/)).toBeTruthy();
     expect(within(rows[1]!).getByTestId('log-source').textContent).toBe('Web');
     fireEvent.click(screen.getByTestId('log-more'));
     await waitFor(() => expect(screen.getAllByTestId('log-row')).toHaveLength(3));
 
+    // Phone layout (no matchMedia in jsdom): levels, source and days are in the sheet "Bộ lọc".
+    expect(screen.queryByTestId('log-level-error')).toBeNull();
+    fireEvent.click(screen.getByTestId('log-filters'));
+    expect(screen.getByRole('dialog', { name: 'Bộ lọc' })).toBeTruthy();
     fireEvent.click(screen.getByTestId('log-level-error'));
     await waitFor(() => expect(ctx.logCalls().some(u => u.searchParams.get('level') === 'error')).toBe(true));
     fireEvent.change(screen.getByTestId('log-source-filter'), { target: { value: 'schedule' } });
     await waitFor(() => expect(ctx.logCalls().some(u => u.searchParams.get('source') === 'schedule' && u.searchParams.get('level') === 'error')).toBe(true));
+    expect(screen.getByTestId('log-filters').textContent).toBe('Bộ lọc (2)');
+    fireEvent.click(screen.getByTestId('log-filters-done'));
+    expect(screen.queryByRole('dialog', { name: 'Bộ lọc' })).toBeNull();
     fireEvent.change(screen.getByTestId('log-search'), { target: { value: 'đèn' } });
     fireEvent.click(screen.getByTestId('log-apply'));
     await waitFor(() => expect(ctx.logCalls().some(u => u.searchParams.get('q') === 'đèn')).toBe(true));
+    fireEvent.click(screen.getByTestId('log-filters'));
     expect(screen.getByTestId('log-level-error').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByTestId('log-filters-done'));
 
     fireEvent.click(screen.getByTestId('log-tab-thiet-bi'));
     const device = await screen.findByText('ESP32 khởi động lại: Sụt nguồn (brownout)');
     expect(device).toBeTruthy();
     expect(screen.getByTestId('log-tab-thiet-bi').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('log-filters').textContent).toBe('Bộ lọc');
+    fireEvent.click(screen.getByTestId('log-filters'));
     expect(screen.getByTestId('log-level-error').getAttribute('aria-pressed')).toBe('false');
     const last = ctx.logCalls().at(-1)!;
     expect([last.searchParams.get('tab'), last.searchParams.get('level'), last.searchParams.get('q')]).toEqual(['device', null, null]);
@@ -115,6 +126,7 @@ describe('LogsPage', () => {
     await screen.findAllByTestId('log-row');
     ctx.emit('actions');
     expect(ctx.logCalls().some(u => u.searchParams.has('newer'))).toBe(false);   // follow is off
+    fireEvent.click(screen.getByTestId('log-filters'));
     fireEvent.click(screen.getByTestId('log-follow'));
     expect(screen.getByTestId('log-following').textContent).toContain('Đang theo dõi');
     await waitFor(() => expect(screen.getAllByTestId('log-row').map(r => r.dataset.id)).toEqual(['audit:9', 'audit:1']));
@@ -138,11 +150,48 @@ describe('LogsPage', () => {
     }, { url: '/nhat-ky?tab=he-thong' });
     const row = await screen.findByTestId('log-row');
     expect(within(row).getByText('Hội thoại, chỉ chủ xem')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('log-filters'));
     await waitFor(() => expect(screen.getByRole('option', { name: /voice-bridge\.log/ })).toBeTruthy());
     fireEvent.change(screen.getByTestId('log-file'), { target: { value: 'voice-bridge.log' } });
     expect(await screen.findByText('ERROR tts down')).toBeTruthy();
     expect(screen.queryByTestId('log-follow')).toBeNull();
     expect(screen.queryByTestId('log-csv')).toBeNull();
+  });
+
+  it('desktop (≥ 1024 px): a table with sticky header; codes in Vietnamese, unknown ones "Khác"; a row opens the detail sheet', async () => {
+    const matchMedia = vi.fn((query: string) => ({ matches: query === '(min-width: 64rem)', media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+    vi.stubGlobal('matchMedia', matchMedia);
+    try {
+      renderPage(() => jsonResponse(200, page([
+        line({ id: 'audit:3', source: 'system', actor: 'Hệ thống', action: 'alert:humidity_high', message: 'alert:humidity_high', level: 'warn', result: 'ok', detail: 'Độ ẩm cao: 86 %' }),
+        line({ id: 'audit:2', action: 'robot:dance', message: 'robot:dance', detail: null }),
+        line(),
+      ])));
+      const rows = await screen.findAllByTestId('log-row');
+      expect(rows.map(r => r.tagName)).toEqual(['TR', 'TR', 'TR']);
+      expect(screen.getByRole('table', { name: /mới nhất trước/ })).toBeTruthy();
+      expect(screen.getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Thời gian', 'Mức', 'Nguồn', 'Nội dung', 'Thiết bị', 'Kết quả']);
+      expect(within(rows[0]!).getByTestId('log-message').textContent).toBe('Cảnh báo độ ẩm caoĐộ ẩm cao: 86 %');
+      expect(within(rows[1]!).getByTestId('log-other').textContent).toBe('Khác');
+      expect(within(rows[1]!).getByTestId('log-message').textContent).toBe('Khácrobot:dance');
+      expect(within(rows[2]!).getByText('Thành công')).toBeTruthy();
+      expect(document.body.textContent).not.toMatch(/alert:/);
+      // One row of filters, no "Bộ lọc" sheet.
+      expect(screen.queryByTestId('log-filters')).toBeNull();
+      for (const id of ['log-search', 'log-level-info', 'log-source-filter', 'log-follow', 'log-csv']) expect(screen.getByTestId(id)).toBeTruthy();
+      expect(screen.getByTestId('log-level-warn').getAttribute('aria-label')).toBe('Cảnh báo');
+
+      fireEvent.click(rows[0]!);
+      const sheet = await screen.findByRole('dialog', { name: 'Chi tiết dòng nhật ký' });
+      expect(within(sheet).getByText('Hành động').nextSibling?.textContent).toBe('Cảnh báo độ ẩm cao');
+      expect(within(sheet).getByText('Độ ẩm cao: 86 %')).toBeTruthy();
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Đóng' }));
+      expect(screen.queryByRole('dialog', { name: 'Chi tiết dòng nhật ký' })).toBeNull();
+      fireEvent.click(within(rows[1]!).getByTestId('log-open'));
+      expect(within(await screen.findByTestId('log-detail')).getByText('Khác')).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('owner only: another account sees the forbidden state and nothing is fetched', async () => {

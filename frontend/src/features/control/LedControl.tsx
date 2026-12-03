@@ -11,8 +11,9 @@ import { SectionCard } from './SectionCard';
 const DONE_VISIBLE_MS = 6000;
 
 /**
- * "Lần đổi gần nhất": when the backend last got the board's ACK for a lamp change made through the
- * web (button, schedule, rule; `ledAckAt`, kept in memory since the server started). Today: time only.
+ * "Lần đổi gần nhất": when the backend last got the board's ACK for a lamp on/off from any path
+ * (button, schedule, rule, voice, typed text; `ledAckAt`, stored in web_led_acks so it survives a
+ * backend restart). Today: time only.
  */
 export function lastChangeText(at: string | null | undefined, now = new Date()): string {
   if (!at) return 'Chưa có thay đổi';
