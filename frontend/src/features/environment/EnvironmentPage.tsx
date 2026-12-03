@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader } from '../../components/ui/card';
 import { Label } from '../../components/ui/label';
 import { NativeSelect } from '../../components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import { cn } from '../../lib/utils';
 import { ScreenState, formatDateTime, formatNumber, useToast } from '../../ui';
 import { Chart } from './Chart';
 import type { HistoryResponse, Quantity, RangeKey } from './series';
@@ -133,9 +134,10 @@ export function EnvironmentPage() {
         </div>
         <Card className="min-w-0 gap-0 py-0">
           <details className="group">
-            <summary data-slot="button" className={buttonVariants({
-              variant: 'ghost', className: 'w-full cursor-pointer justify-between rounded-xl px-4 font-semibold md:px-5 [&::-webkit-details-marker]:hidden',
-            })}>
+            <summary data-slot="button" className={cn(
+              buttonVariants({ variant: 'ghost' }),
+              'w-full justify-between rounded-xl font-semibold has-[>svg]:px-4 md:has-[>svg]:px-5 [&::-webkit-details-marker]:hidden',
+            )}>
               {`Bảng số (${data.points.length} điểm)`}
               <ChevronDown aria-hidden="true" className="group-open:rotate-180" />
             </summary>
