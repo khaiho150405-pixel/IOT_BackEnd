@@ -165,7 +165,11 @@ test.describe('nhật ký', () => {
     expect(csv.split('\r\n')[0]).toBe('﻿thoi_diem,muc,nguon,thiet_bi,nguoi,hanh_dong,ket_qua,noi_dung,chi_tiet');
     expect(csv).toContain('Tắt đèn');
 
-    // Live follow: a new command shows on top without reloading the page.
+    // Live follow: a new command shows on top, marked new, without reloading the page. Source "web"
+    // only: rules/schedules specs of an earlier project move the e2e backend's clock, and an alert
+    // stamped in the future ("05/01") would be the follow key, so nothing "now" is newer than it.
+    await page.getByTestId('log-source-filter').selectOption('web');
+    await allRows(page, 'data-source', 'web');
     await page.getByTestId('log-follow').click();
     await closeFilters(page);
     await expect(page.getByTestId('log-following')).toBeVisible();
