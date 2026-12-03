@@ -84,7 +84,7 @@ describe('LedControl', () => {
     offline.renderUi(<LedControl device={device()} />);
     await userEvent.click(screen.getByTestId('led-toggle'));
     const offlineText = (await screen.findByRole('alert')).textContent;
-    expect(offlineText).toMatch(/offline/);
+    expect(offlineText).toMatch(/ngoại tuyến/);
     expect(offlineText).not.toBe(busyText);
   });
 
@@ -228,7 +228,7 @@ describe('TextCommand', () => {
     const ctx = setup({ live: { devices: [device({ connected: false })] } });
     ctx.renderUi(<TextCommand device={device({ connected: false })} />);
     expect(screen.getByTestId('text-input')).toBeDisabled();
-    expect(screen.getByTestId('text-lock')).toHaveTextContent('offline');
+    expect(screen.getByTestId('text-lock')).toHaveTextContent('ngoại tuyến');
   });
 });
 
