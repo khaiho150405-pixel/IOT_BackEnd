@@ -122,6 +122,6 @@ describe('notices from rules in the alert box (CB, kind "rule")', () => {
     const item = await screen.findByTestId('alert-item-n1');
     expect(item.textContent).toContain('Thông báo từ luật');
     expect(item.textContent).toContain('Phòng ẩm quá');
-    expect(item.textContent).toContain('Đã ghi vào hộp cảnh báo trong app.');
+    expect(item.textContent).toContain('Đã ghi vào hộp cảnh báo trong ứng dụng.');
   });
 });
