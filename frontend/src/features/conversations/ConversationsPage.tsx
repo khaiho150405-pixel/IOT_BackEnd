@@ -178,7 +178,7 @@ export function ConversationsPage() {
                 disabled={!filtered && !Object.values(draft).some(Boolean)}>Xóa lọc</Button>
             </div>
             <div className="-mx-1 flex min-w-0 gap-2 overflow-x-auto rounded-md px-1 py-1 md:grid md:grid-cols-4"
-              data-testid="chat-filters" role="group" aria-label="Ý định, nguồn và khoảng ngày" tabIndex={0}>
+              data-testid="chat-filters" role="group" aria-label="Bộ lọc nâng cao" tabIndex={0}>
               <div className="grid w-32 shrink-0 gap-1.5 md:w-auto">
                 <Label htmlFor="chat-intent">Ý định</Label>
                 <NativeSelect id="chat-intent" value={draft.intent} onChange={event => setDraft({ ...draft, intent: event.target.value })}>
