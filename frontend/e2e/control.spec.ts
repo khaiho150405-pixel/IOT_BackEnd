@@ -114,6 +114,30 @@ test.describe('Lệnh gõ', () => {
     await expect(page.getByTestId('led-toggle')).toHaveAttribute('aria-checked', 'true');
   });
 
+  test('đổi đèn bằng lệnh gõ (đường giọng nói) cũng ghi "Lần đổi gần nhất", và dòng đó còn sau khi khởi động lại backend', async ({ page, openGuest, signIn }) => {
+    test.setTimeout(120_000);
+    await openGuest();
+    await signIn();
+    const changed = page.getByTestId('led-changed');
+    const before = await changed.textContent();
+    // A new second, so the stamp of this change differs from any earlier one.
+    await page.waitForTimeout(1100);
+    await page.getByTestId('text-input').fill('tắt đèn giúp anh');
+    await page.getByTestId('text-send').click();
+    await expect(page.getByTestId('text-state')).toHaveAttribute('data-state', 'confirmed');
+    await expect(changed).toHaveText(/^Lần đổi gần nhất: \d{2}:\d{2}:\d{2}$/);
+    await expect(changed).not.toHaveText(before ?? '');
+    const stamp = await changed.textContent();
+
+    // LG2: ledAckAt is stored (web_led_acks) and read back when the backend starts.
+    const response = await fetch(`${process.env.E2E_CONTROL_URL}/restart`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    expect(response.ok, await response.text()).toBe(true);
+    await page.context().clearCookies();
+    await openGuest();
+    await signIn();
+    await expect(changed).toHaveText(stamp!);
+  });
+
   test('quá 400 ký tự thì không gửi được và hiện số ký tự', async ({ page, openGuest, signIn }) => {
     await openGuest();
     await signIn();

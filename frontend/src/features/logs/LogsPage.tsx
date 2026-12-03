@@ -31,10 +31,14 @@ type Load =
 
 const asApiError = (error: unknown) => (error instanceof ApiError ? error : new ApiError('UNKNOWN', String(error)));
 const LEVEL_ICON: Record<LogLevel, LucideIcon> = { info: Info, warn: TriangleAlert, error: CircleX };
-/** "08:00:05 03/12": seconds matter in a log. */
-const STAMP = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: '2-digit', hour12: false });
 const FULL_STAMP = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'full', timeStyle: 'medium' });
-const stamp = (at: string) => { const date = new Date(at); return Number.isNaN(date.getTime()) ? '—' : STAMP.format(date); };
+const two = (value: number) => String(value).padStart(2, '0');
+/** "08:00:05 03/12" (local time): seconds matter in a log. */
+function stamp(at: string): string {
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return '—';
+  return `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())} ${two(d.getDate())}/${two(d.getMonth() + 1)}`;
+}
 
 /** First line of the message; the whole text is in the detail sheet. */
 const headline = (text: string) => text.split('\n')[0] ?? '';
@@ -62,10 +66,10 @@ function LogTableRow({ item, fresh, onOpen }: { item: LogItem; fresh: boolean; o
   return (
     <TableRow data-testid="log-row" data-id={item.id} data-level={item.level} data-source={item.source} data-fresh={fresh || undefined}
       className="cursor-pointer data-fresh:bg-success-soft/60" onClick={onOpen}>
-      <TableCell className="py-1 font-medium tabular-nums"><time dateTime={item.at}>{stamp(item.at)}</time></TableCell>
-      <TableCell className="py-1"><LevelBadge level={item.level} /></TableCell>
-      <TableCell className="truncate py-1"><Badge variant="outline" className="max-w-full" data-testid="log-source"><span className="truncate">{sourceLabel(item.source)}</span></Badge></TableCell>
-      <TableCell className="py-1">
+      <TableCell className="py-0.5 font-medium tabular-nums"><time dateTime={item.at}>{stamp(item.at)}</time></TableCell>
+      <TableCell className="py-0.5"><LevelBadge level={item.level} /></TableCell>
+      <TableCell className="truncate py-0.5"><Badge variant="outline" className="max-w-full" data-testid="log-source"><span className="truncate">{sourceLabel(item.source)}</span></Badge></TableCell>
+      <TableCell className="py-0.5">
         <button type="button" data-slot="button" data-testid="log-open" onClick={event => { event.stopPropagation(); onOpen(); }}
           className="flex h-8 w-full min-w-0 items-center gap-2 rounded-md text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
           {item.private && <><Lock aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" /><span className="sr-only">Hội thoại, chỉ chủ xem</span></>}
@@ -76,8 +80,8 @@ function LogTableRow({ item, fresh, onOpen }: { item: LogItem; fresh: boolean; o
           </span>
         </button>
       </TableCell>
-      <TableCell className="hidden truncate py-1 font-mono text-xs text-muted-foreground xl:table-cell">{item.deviceId ?? '—'}</TableCell>
-      <TableCell className="truncate py-1 text-muted-foreground">{result ?? '—'}</TableCell>
+      <TableCell className="hidden truncate py-0.5 font-mono text-xs text-muted-foreground xl:table-cell">{item.deviceId ?? '—'}</TableCell>
+      <TableCell className="truncate py-0.5 text-muted-foreground">{result ?? '—'}</TableCell>
     </TableRow>
   );
 }
@@ -377,7 +381,10 @@ function LogsScreen() {
       className={cn(wide && 'min-h-8 w-auto shrink-0 gap-2 px-2.5 py-1')}>
       <span className="flex items-center gap-2 whitespace-nowrap">
         {follow && <span aria-hidden="true" className="size-2 shrink-0 animate-pulse rounded-full bg-success motion-reduce:animate-none" />}
-        {wide ? <><span className="sr-only min-[90rem]:not-sr-only">Theo dõi&nbsp;</span><span className="min-[90rem]:hidden">Trực tiếp</span><span className="hidden min-[90rem]:inline">trực tiếp</span></> : 'Theo dõi trực tiếp'}
+        {wide ? (
+          // Below 1440 px only "Trực tiếp" shows (one row of filters at 1280 px); the name stays "Theo dõi trực tiếp".
+          <span><span className="sr-only min-[90rem]:not-sr-only">Theo dõi </span><span className="min-[90rem]:hidden">Trực tiếp</span><span className="hidden min-[90rem]:inline">trực tiếp</span></span>
+        ) : 'Theo dõi trực tiếp'}
       </span>
     </Switch>
   ) : <p className="text-sm text-muted-foreground">Tệp log không theo dõi trực tiếp được; dòng cuối của tệp ở trên cùng.</p>;
@@ -390,7 +397,7 @@ function LogsScreen() {
   const searchBox = (
     <form className={cn('relative flex min-w-0 flex-1 items-center', wide && 'min-w-36')} onSubmit={submit} aria-label="Tìm trong nhật ký" role="search">
       <Label htmlFor="log-q" className="sr-only">Tìm theo chữ</Label>
-      <Input id="log-q" data-testid="log-search" type="search" value={draft.q} maxLength={200} placeholder="Tìm trong nhật ký"
+      <Input id="log-q" data-testid="log-search" type="search" value={draft.q} maxLength={200} placeholder={wide ? 'Tìm…' : 'Tìm trong nhật ký'}
         className={cn('pe-10', wide && 'h-8')} onChange={event => setDraft({ ...draft, q: event.target.value })} />
       <Button type="submit" variant="ghost" size="icon" aria-label="Tìm" data-testid="log-apply"
         className={cn('absolute end-0 text-muted-foreground', wide && 'size-8')}>

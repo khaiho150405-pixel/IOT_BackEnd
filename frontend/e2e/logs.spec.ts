@@ -23,10 +23,27 @@ async function led(request: APIRequestContext, token: string, deviceId: string, 
 
 const rows = (page: Page) => page.getByTestId('log-row');
 
-/** Phone: source, days and file are behind "Lọc thêm". */
-async function moreFilters(page: Page) {
-  const toggle = page.getByTestId('log-more-filters');
-  if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+/** Phone (< 1024 px): levels, source, days, file, follow and CSV are in the sheet "Bộ lọc"; desktop: one row. */
+async function openFilters(page: Page) {
+  const button = page.getByTestId('log-filters');
+  if (await button.isVisible()) {
+    await button.click();
+    await expect(page.getByRole('dialog', { name: 'Bộ lọc' })).toBeVisible();
+  }
+}
+
+async function closeFilters(page: Page) {
+  const done = page.getByTestId('log-filters-done');
+  if (await done.isVisible()) {
+    await done.click();
+    await expect(page.getByRole('dialog', { name: 'Bộ lọc' })).toHaveCount(0);
+  }
+}
+
+async function clearFilters(page: Page) {
+  await openFilters(page);
+  await page.getByRole('button', { name: 'Xóa lọc' }).click();
+  await closeFilters(page);
 }
 
 async function openTab(page: Page, label: string) {
@@ -122,13 +139,14 @@ test.describe('nhật ký', () => {
     await shot('nhat-ky-thao-tac');
 
     // Level and source filters.
+    await openFilters(page);
     await page.getByTestId('log-level-info').click();
     await allRows(page, 'data-level', 'info');
-    await moreFilters(page);
     await page.getByTestId('log-source-filter').selectOption('web');
     await allRows(page, 'data-source', 'web');
     await page.getByRole('button', { name: 'Xóa lọc' }).click();
     await expect(page.getByTestId('log-level-info')).toHaveAttribute('aria-pressed', 'false');
+    await closeFilters(page);
 
     // Search (label of the action, Vietnamese with accents).
     await page.getByTestId('log-search').fill('tắt đèn');
@@ -137,9 +155,10 @@ test.describe('nhật ký', () => {
     // check the whole row, including the collapsed "Chi tiết", not only the title line.
     await expect.poll(async () => (await rows(page).allTextContents()).every(t => t.toLowerCase().includes('tắt đèn'))).toBe(true);
     await expect(rows(page).first()).toBeVisible();
-    await page.getByRole('button', { name: 'Xóa lọc' }).click();
+    await clearFilters(page);
 
     // CSV of what is shown.
+    await openFilters(page);
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('log-csv').click()]);
     expect(download.suggestedFilename()).toMatch(/^nhat-ky-actions-\d{4}-\d{2}-\d{2}\.csv$/);
     const csv = readFileSync((await download.path())!, 'utf8');
@@ -148,6 +167,7 @@ test.describe('nhật ký', () => {
 
     // Live follow: a new command shows on top without reloading the page.
     await page.getByTestId('log-follow').click();
+    await closeFilters(page);
     await expect(page.getByTestId('log-following')).toBeVisible();
     const before = await rows(page).count();
     await led(page.request, token, deviceId!, true);
@@ -161,18 +181,21 @@ test.describe('nhật ký', () => {
     await expect(rows(page).filter({ hasText: 'ESP32 mất kết nối' }).first()).toBeVisible();
     await expect(rows(page).filter({ hasText: 'ESP32 đã kết nối' }).first()).toBeVisible();
     await expect(rows(page).filter({ hasText: 'Sụt nguồn (brownout)' }).first()).toBeVisible();
+    await openFilters(page);
     await page.getByTestId('log-level-error').click();
     await allRows(page, 'data-source', 'boot');
     await page.getByRole('button', { name: 'Xóa lọc' }).click();
+    await closeFilters(page);
     await noHorizontalScroll(page);
     await shot('nhat-ky-thiet-bi');
 
     // Hệ thống: console lines of the backend (the board's socket among them).
     await openTab(page, 'Hệ thống');
     await expect(rows(page).first()).toBeVisible();
-    await moreFilters(page);
+    await openFilters(page);
     await page.getByTestId('log-source-filter').selectOption('esp32');
     await allRows(page, 'data-source', 'esp32');
+    await closeFilters(page);
     await noHorizontalScroll(page);
     await bigEnoughTargets(page);
     await shot('nhat-ky-he-thong');
@@ -183,5 +206,72 @@ test.describe('nhật ký', () => {
     expect(html.includes(OWNER.password)).toBe(false);
     const cookies = await page.context().cookies();
     for (const cookie of cookies) expect(html.includes(cookie.value), cookie.name).toBe(false);
+  });
+
+  test('bố cục: bảng gọn từ 1024 px (dòng ≤ 44 px, lọc và header dính, ≥ 12 dòng một màn); điện thoại: thẻ, nút Bộ lọc mở Sheet; mã hành động đã Việt hoá', async ({ page, sim, openGuest, signIn }) => {
+    test.setTimeout(150_000);
+    const { deviceId } = await sim.info();
+    const token = await ownerToken(page.request);
+    for (let i = 0; i < 20; i++) await led(page.request, token, deviceId!, i % 2 === 0);
+    const desktop = page.viewportSize()!.width >= 1024;
+    if (desktop) await page.setViewportSize({ width: 1280, height: 800 });
+    await openGuest();
+    await signIn();
+    await page.goto('/app/nhat-ky');
+    await expect(rows(page).first()).toBeVisible();
+    expect(await rows(page).count()).toBeGreaterThanOrEqual(20);
+    // Action codes are said in Vietnamese: no "led:on", "auth:login", "alert:..." left in the page.
+    expect(await page.locator('main').innerText()).not.toMatch(/\b(alert|led|auth|music|user|push|room|device):[a-z_]/);
+    await noHorizontalScroll(page);
+
+    if (desktop) {
+      await expect(page.getByRole('table')).toBeVisible();
+      await expect(page.getByTestId('log-filters')).toHaveCount(0);
+      expect(await rows(page).first().evaluate(row => row.tagName)).toBe('TR');
+      const heights = await rows(page).evaluateAll(els => els.map(e => e.getBoundingClientRect().height));
+      expect(Math.max(...heights), 'row height').toBeLessThanOrEqual(44);
+      const fit = () => page.evaluate(() => {
+        const topbar = document.querySelector('header')!.getBoundingClientRect();
+        const bar = document.querySelector('[data-testid="log-filter-bar"]')!.getBoundingClientRect();
+        const head = document.querySelector('thead th')!.getBoundingClientRect();
+        const shown = [...document.querySelectorAll('[data-testid="log-row"]')]
+          .filter(row => { const box = row.getBoundingClientRect(); return box.top >= head.bottom - 1 && box.bottom <= innerHeight + 1; }).length;
+        return { scrollY, topbar: topbar.bottom, barTop: bar.top, barBottom: bar.bottom, barHeight: bar.height, headTop: head.top, shown };
+      });
+      const first = await fit();
+      expect(first.shown, `rows on the first screen ${JSON.stringify(first)}`).toBeGreaterThanOrEqual(12);
+      // Scrolled: the filter row sticks under the topbar and the table header right under it.
+      await page.evaluate(() => window.scrollTo(0, 400));
+      const scrolled = await fit();
+      expect(scrolled.scrollY, JSON.stringify(scrolled)).toBeGreaterThan(100);
+      expect(Math.abs(scrolled.barTop - scrolled.topbar), JSON.stringify(scrolled)).toBeLessThanOrEqual(1);
+      expect(Math.abs(scrolled.headTop - scrolled.barBottom), JSON.stringify(scrolled)).toBeLessThanOrEqual(1);
+      expect(scrolled.barHeight, 'one row of filters').toBeLessThanOrEqual(56);
+      expect(scrolled.shown).toBeGreaterThanOrEqual(12);
+      await bigEnoughTargets(page);
+      // A click opens the detail sheet; Esc closes it.
+      await rows(page).first().click();
+      const detail = page.getByRole('dialog', { name: 'Chi tiết dòng nhật ký' });
+      await expect(detail).toBeVisible();
+      await expect(detail.getByTestId('log-detail')).toContainText('Hành động');
+      await page.keyboard.press('Escape');
+      await expect(detail).toHaveCount(0);
+    } else {
+      expect(await rows(page).first().evaluate(row => row.tagName)).toBe('LI');
+      await page.getByTestId('log-filters').click();
+      const sheet = page.getByRole('dialog', { name: 'Bộ lọc' });
+      await expect(sheet).toBeVisible();
+      for (const id of ['log-level-info', 'log-source-filter', 'log-follow', 'log-csv']) await expect(sheet.getByTestId(id)).toBeVisible();
+      await noHorizontalScroll(page);
+      await bigEnoughTargets(page);
+      await sheet.getByTestId('log-filters-done').click();
+      await expect(sheet).toHaveCount(0);
+      await rows(page).first().getByTestId('log-open').click();
+      const detail = page.getByRole('dialog', { name: 'Chi tiết dòng nhật ký' });
+      await expect(detail).toBeVisible();
+      await noHorizontalScroll(page);
+      await detail.getByRole('button', { name: 'Đóng' }).click();
+      await expect(detail).toHaveCount(0);
+    }
   });
 });
