@@ -66,6 +66,14 @@ Cả 6 lần hỏng là lỗi của test khi chạy liền ba kích thước, kh
 | **Mức 2: luật** | `rules.spec.ts` (mẫu 3 bước + chuỗi cảm biến → đèn có ACK; ngắt ESP32 → thông báo; mốc giờ theo đồng hồ e2e → nói; thời gian chờ → bỏ qua có lý do); `test/web/rules.test.ts` (3 điều kiện × 3 hành động; ok, chưa xác nhận, lỗi, bỏ qua; không tự lặp; giới hạn mỗi giờ) | Bước 7 |
 | **AI và cài đặt** | `system.spec.ts` (tắt lần lượt Ollama giả và bridge giả: báo đúng dịch vụ lỗi ≤ 15 giây, đèn và cảm biến vẫn dùng được; thiếu khóa và GPU được giải thích); `test/web/system.test.ts`; `test/web/assistant-settings.test.ts` (cài đặt có phiên bản, áp dụng ngay, còn sau khởi động lại, khóa Gemini không ra khỏi server) | Bước 8 (tùy chọn): tắt Ollama thật; bước 9: thử với model thật |
 
+## Demo không cần mạch (gói HD)
+
+| Việc | Bằng chứng tự động |
+|---|---|
+| `npm run demo`: backend thật + ESP32 giả + Ollama/bridge giả, cổng riêng, dữ liệu riêng `backend/.demo`, dữ liệu mẫu ở mọi màn, dải demo | `frontend/e2e/demo.spec.ts` (cổng ngẫu nhiên, thư mục tạm; đăng nhập `demo`, Phòng có cảm biến và đèn có ACK, Hội thoại, Môi trường, Lịch + hẹn giờ, Luật, Cảnh báo, Hệ thống); `backend/test/web/demo.test.ts` (dữ liệu mẫu hợp lệ, chỉ ghi một lần, chỉ trong thư mục `.demo`); `frontend/src/app/demo.test.tsx` |
+| Tự build khi bản build cũ (`npm run demo`, `Khoi-dong-AIoT.bat`) | `backend/test/web/build-if-stale.test.ts`; đoạn build của `.bat` chạy thử riêng (dòng khởi động supervisor thay bằng `echo`) |
+| `check:public` không lọt mật khẩu nào ngoài mật khẩu demo | `backend/test/web/check-public.test.ts` |
+
 ## Không tự động được (thuộc checklist chủ)
 
 - Board ESP32 thật, micro và loa, model Qwen và PhoWhisper thật, giọng Microsoft An (máy phát triển không đủ RAM để chạy cùng các worker).

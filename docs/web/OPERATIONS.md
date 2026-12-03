@@ -2,20 +2,30 @@
 
 Tài liệu để tra khi chạy hệ thống. Cổng mặc định: HTTP 3100 (laptop, ESP32, `/trust`), HTTPS 3443 (điện thoại, máy khác), MQTT 1883. Đường dẫn ví dụ dùng thư mục code trên máy demo `E:\AIoT\Code`.
 
-Mục lục: 1. Khởi động bản mới · 2. Sao lưu dữ liệu · 3. Chạy LAN không Internet · 4. Tunnel · 5. Cài PWA · 6. Bật Push · 7. Đọc trạng thái trên app · 8. Quay lui về HTML cũ · 9. Service worker và ngoại tuyến · 10. Nhật ký và bảo mật.
+Mục lục: 1. Khởi động bản mới · 1b. Demo không cần mạch · 2. Sao lưu dữ liệu · 3. Chạy LAN không Internet · 4. Tunnel · 5. Cài PWA · 6. Bật Push · 7. Đọc trạng thái trên app · 8. Quay lui về HTML cũ · 9. Service worker và ngoại tuyến · 10. Nhật ký và bảo mật.
 
 ## 1. Khởi động bản mới
 
-`Khoi-dong-AIoT.bat` **không tự build**. Nó gọi `scripts\aiot-supervisor.ps1`, chạy `node dist/src/main.js` trong `backend` (bản backend đã build sẵn), cộng Ollama và tunnel. Vì vậy sau mỗi lần lấy code mới phải build tay một lần (chi tiết từng lệnh ở `KHOI-DONG-THU-CONG.md`, mục "Cập nhật lên bản web app mới"):
+`Khoi-dong-AIoT.bat` gọi `scripts\aiot-supervisor.ps1`, chạy `node dist/src/main.js` trong `backend` (bản backend đã build sẵn), cộng Ollama và tunnel. Trước đó nó chạy `scripts\build-if-stale.mjs --install --backend`: build frontend vào `backend\public\app` và backend vào `backend\dist` khi chưa có bản build hoặc mã nguồn mới hơn; máy chưa có `node_modules` (mới clone) thì `npm ci` trước; thư viện đã cài thì không đụng (lock mới hơn chỉ in nhắc `npm install`). Build lỗi: in `[Canh bao] Khong build duoc web app` và chạy bản build cũ. Các bước khi lấy code mới (từng lệnh ở `KHOI-DONG-THU-CONG.md`, mục "Cập nhật lên bản web app mới"):
 
 1. Tắt hệ thống đang chạy (`Tat-AIoT.bat`).
 2. **Sao lưu `backend\data\aiot.sqlite`** (mục 2).
-3. Cài thư viện mới: `npm install` trong `backend` và trong `frontend` (bản web app thêm thư viện cho cả hai phía).
-4. Build cả hai: ở thư mục gốc `npm run build` (build `frontend` vào `backend\public\app`, rồi build `backend` vào `backend\dist`).
+3. Có thư viện mới (thấy nhắc `package-lock.json ... mới hơn`): `npm install` trong `backend` và trong `frontend`.
+4. Build: `Khoi-dong-AIoT.bat` tự làm; build tay khi cần: ở thư mục gốc `npm run build` (build `frontend` vào `backend\public\app`, rồi build `backend` vào `backend\dist`).
 5. Bấm đúp `Khoi-dong-AIoT.bat` như thường lệ. Log backend có dòng `Server is listening ... (WEB_APP_ROOT=app)`; lần đầu chạy bản mới có thêm `[DB] Backup before upgrade: ...` và `[DB] Applied migrations: ...`.
 6. Mở `http://localhost:3100/` → tự chuyển tới `/app/`.
 
 Chưa build frontend thì `/app/` trả 503 (backend vẫn chạy, các trang cũ vẫn mở được khi quay lui, mục 8).
+
+## 1b. Demo không cần mạch (`npm run demo`)
+
+- Ở thư mục gốc: `npm run demo` (`scripts/demo.mjs`). Backend thật chạy từ mã nguồn (tsx) với ESP32 giả lập (`backend/test/support/esp32-sim.ts`: cảm biến mỗi 2 giây, ACK đèn, phát nhạc), Ollama giả và voice bridge giả (`backend/test/support/stubs`); không cần mạch, Ollama, Python/PhoWhisper. Tự build frontend khi cũ.
+- Cổng cố định HTTP 3200, HTTPS 3543 (`--port`, `--https-port` để đổi); MQTT, mDNS, gợi ý LAN tắt. Cổng bận: báo lỗi rõ và dừng. Nghe ở `0.0.0.0` (máy khác cùng mạng mở được; `--host 127.0.0.1` để chỉ máy này).
+- Dữ liệu riêng ở `backend/.demo/` (`data/aiot.sqlite`, `data/tls`, `.cache`, nhạc mẫu, `backend.log`), không đọc `backend/.env` hay `backend/data/`. Lần đầu (database trống) backend ghi dữ liệu mẫu: 7 ngày cảm biến có khoảng trống, 15 lượt hội thoại, 2 lịch đèn, 1 luật, cảnh báo đã đóng; mỗi lần chạy thêm 2 hẹn giờ nếu không còn hẹn nào. Phòng giả ẩm (~87 %) nên sau 15 giây có một cảnh báo "Độ ẩm cao" đang mở thật.
+- Tài khoản `demo` / `demo1234`: chỉ có trong database demo, không bao giờ dùng cho máy thật. Giao diện có dải "Chế độ demo: thiết bị giả lập" (`GET /api/public/mode` → `{ demo }`).
+- Chế độ demo chỉ bật khi có cả `AIOT_DEMO=1` **và** database nằm trong thư mục tên `.demo` (`backend/src/web/demo/demo-mode.ts`): lỡ đặt `AIOT_DEMO=1` trong `.env` thật cũng không ghi dữ liệu mẫu hay hiện dải demo.
+- `Ctrl+C`: backend tắt êm (lưu database kiểu nguyên tử, mục 2) rồi mới thoát; chạy lại giữ dữ liệu; `--reset` xóa `data`, `.cache` của demo để làm lại.
+- Test: `frontend/e2e/demo.spec.ts` (khởi động demo ở cổng ngẫu nhiên và thư mục tạm, đăng nhập `demo`, thấy dữ liệu mẫu ở các màn và dải demo), `backend/test/web/demo.test.ts`.
 
 ## 2. Sao lưu dữ liệu
 

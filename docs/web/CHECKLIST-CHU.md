@@ -9,10 +9,11 @@ Ghi chung một lần ở đầu tin nhắn: tên/đời điện thoại, Androi
 ## 0. Chuẩn bị (một lần)
 
 - [ ] Máy demo có Ollama với `qwen2.5:3b`, PhoWhisper trong `models\`, nhạc trong `backend\music`, giọng Windows "Microsoft An" (README mục 1).
-- [ ] **Sao lưu** `backend\data\aiot.sqlite` (tắt hệ thống trước), rồi cập nhật và build theo `KHOI-DONG-THU-CONG.md`, mục "Cập nhật lên bản web app mới".
-- [ ] Khởi động bằng `Khoi-dong-AIoT.bat` như thường lệ. Board chạy firmware hiện tại, không nạp lại.
+- [ ] **Sao lưu** `backend\data\aiot.sqlite` (tắt hệ thống trước), rồi lấy code mới (`KHOI-DONG-THU-CONG.md`, mục "Cập nhật lên bản web app mới").
+- [ ] Khởi động bằng `Khoi-dong-AIoT.bat` như thường lệ: lần đầu nó tự build web app và backend (vài phút), thấy `[Canh bao] Khong build duoc web app` thì build tay theo mục trên. Board chạy firmware hiện tại, không nạp lại.
 - [ ] Điện thoại đã cài và tin CA qua `http://<IP laptop>:3100/trust`.
 - **Gửi lại:** dòng log có `Server is listening ... (WEB_APP_ROOT=app)` và (lần đầu) dòng `[DB] Backup before upgrade: ...`.
+- Muốn xem giao diện trước khi có mạch: `npm run demo` (README, mục "Web app"; tài khoản `demo` / `demo1234`, dữ liệu mẫu, không đụng `backend\data`).
 
 ## Mức 1
 

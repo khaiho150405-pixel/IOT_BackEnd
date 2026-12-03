@@ -2,8 +2,10 @@
 /**
  * Builds the web app only when needed: backend/public/app is missing or older than the frontend
  * sources (frontend/src, index.html, configs). With --backend, the same for backend/dist (what
- * Khoi-dong-AIoT.bat runs) against backend/src. With --install, `npm ci` (exact versions of package-lock.json, never rewrites it) first runs in a
- * folder whose node_modules is missing or older than its package-lock.json.
+ * Khoi-dong-AIoT.bat runs) against backend/src. With --install, `npm ci` (exact versions of package-lock.json,
+ * never rewrites it) runs first in a folder that has no node_modules at all (fresh clone). Existing libraries are
+ * never removed or reinstalled automatically (npm ci deletes node_modules first: without Internet the working
+ * system would be lost); when package-lock.json is newer than them, a warning says to run npm install.
  * Used by Khoi-dong-AIoT.bat (--install --backend) and scripts/demo.mjs (frontend only).
  * Exit code 1 when a step fails (the .bat then keeps the previous build and says so).
  */
@@ -56,11 +58,11 @@ function npm(dir, args) {
   return result.status === 0;
 }
 
-/** 'missing' (no node_modules), 'outdated' (package-lock.json changed since the last install) or null. */
+/** 'missing' (no node_modules folder), 'outdated' (package-lock.json changed since the last install) or null. */
 function installState(dir) {
+  if (!existsSync(join(ROOT, dir, 'node_modules'))) return 'missing';
   const marker = join(ROOT, dir, 'node_modules', '.package-lock.json');
-  if (!existsSync(join(ROOT, dir, 'node_modules')) || !existsSync(marker)) return 'missing';
-  return mtime(join(ROOT, dir, 'package-lock.json')) > mtime(marker) ? 'outdated' : null;
+  return existsSync(marker) && mtime(join(ROOT, dir, 'package-lock.json')) > mtime(marker) ? 'outdated' : null;
 }
 
 /** @param {{ parts?: ('frontend' | 'backend')[], install?: boolean, log?: (line: string) => void }} options */
@@ -72,7 +74,8 @@ export function buildIfStale({ parts = ['frontend'], install = false, log = cons
     if (!reason) { log(`[build] ${part.label}: đã mới, không cần build.`); continue; }
     const libraries = installState(part.dir);
     if (libraries === 'missing' && !install) { log(`[build] Thiếu thư viện trong ${part.dir}/: chạy "npm install" trong thư mục ${part.dir} trước.`); ok = false; continue; }
-    if (libraries && install) {
+    if (libraries === 'outdated') log(`[build] Cảnh báo: package-lock.json của ${part.dir}/ mới hơn thư viện đã cài. Nếu build hoặc backend lỗi, chạy: npm install --prefix ${part.dir}`);
+    if (libraries === 'missing' && install) {
       log(`[build] Cài thư viện cho ${part.dir}/ (npm ci, theo package-lock.json)...`);
       if (!npm(part.dir, ['ci'])) { log(`[build] npm ci trong ${part.dir}/ lỗi.`); ok = false; continue; }
     }

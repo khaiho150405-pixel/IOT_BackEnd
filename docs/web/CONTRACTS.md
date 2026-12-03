@@ -56,6 +56,12 @@ Thân lỗi `{ statusCode, message, code, ...extra }` (giữ thân Nest cũ, th�
 
 Lịch, luật, cảnh báo dùng `WebClock.now()` thay `Date.now()` và kiểm việc đến hạn bằng vòng lặp ngắn, không dùng `setTimeout` dài. Chỉ khi `AIOT_E2E=1` mới có `POST /__test/clock` `{ at?: ISO|ms, advanceMs?, reset? }` → `{ now, offsetMs }`, và chỉ nhận yêu cầu gõ trực tiếp trên localhost.
 
+## Demo: `scripts/demo-server.mjs` (gói HD)
+
+- `npm run demo` (gốc) → `scripts/demo.mjs` → `startDemo({ port, httpsPort, dataDir, host, reset })` của `backend/scripts/demo-server.mjs`. Dùng lại `baseEnv`, `loadTs`, `waitHealthy` và watchdog/IPC `shutdown` của `e2e-server.mjs`, `Esp32Sim` và hai stub. Không đặt `AIOT_E2E` (không có `/__test/*`, không nhận dịch vụ push trên localhost); đặt `AIOT_DEMO=1`, `MQTT_ENABLED=false`, `ALERT_HOLD_S=15`, chủ `demo` / `demo1234` qua `OWNER_USERNAME/OWNER_PASSWORD` (chỉ dùng khi database chưa có tài khoản).
+- `src/web/demo/`: `isDemoMode()` (cờ + thư mục `.demo`), `DemoSeeder` (dữ liệu mẫu của `seed.ts` khi database demo chưa có hội thoại và cảm biến của `DEMO:00:00:00:00:01`; hẹn giờ mỗi lần chạy), `GET /api/public/mode` (`@Public`, trả đúng `{ demo }`). Frontend: `src/app/demo.tsx` (`DemoBanner` trong `Layout`, gợi ý tài khoản ở `LoginPage`).
+- `scripts/build-if-stale.mjs`: build khi bản build cũ hơn mã nguồn; dùng bởi `demo.mjs` (frontend) và `Khoi-dong-AIoT.bat` (`--install --backend`).
+
 ## E2E: `scripts/e2e-server.mjs`
 
 - Chạy `src/main.ts` qua tsx trong thư mục riêng `backend/.e2e/run-*` (DB, TLS, `.cache`, thư viện nhạc giả `chuong-thu`, `nhac-nen`). `DOTENV_CONFIG_PATH` trỏ tệp rỗng, env chỉ giữ biến hệ điều hành: không đọc `backend/.env` hay `backend/data/`. `PORT` cố định được (`--port`, `AIOT_E2E_PORT`), `HTTPS_PORT`, `MQTT_PORT` luôn ngẫu nhiên; `MDNS_ENABLED=false`, `AIOT_E2E=1`, chủ giả `chu-e2e` / `mat-khau-e2e-123`, `DEVICE_TOKEN` ngẫu nhiên, Ollama và bridge giả. Backend tự thoát khi e2e-server chết; thư mục chạy bị xóa khi dừng (hoặc ở lần chạy sau).

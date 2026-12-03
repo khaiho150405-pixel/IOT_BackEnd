@@ -25,7 +25,7 @@ Tóm tắt theo loại route:
 
 | Loại | anon / revoked | account / owner |
 |---|---|---|
-| Trang, `/sw.js`, manifest, icon, `/trust`, `/app/*`, `/api/public/devices`, `/api/auth/status` | 200 (hoặc 30x) | như khách |
+| Trang, `/sw.js`, manifest, icon, `/trust`, `/app/*`, `/api/public/devices`, `/api/public/mode`, `/api/auth/status` | 200 (hoặc 30x) | như khách |
 | `POST /api/auth/login`, `web/login` | 401 nếu sai; 429 khi bị khóa | như khách |
 | `POST /api/auth/setup` | 409 khi đã có chủ; 403 nếu không gõ trực tiếp trên máy chạy backend | như khách |
 | `@Require('authenticated' \| 'device:*' \| 'user:manage' \| 'audit:view')` | 401 `UNAUTHENTICATED` | qua cổng (200/201, hoặc 400/404 nghiệp vụ) |
