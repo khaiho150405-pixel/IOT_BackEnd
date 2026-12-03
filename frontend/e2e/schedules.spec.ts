@@ -34,6 +34,17 @@ async function onceAt(page: Page, action: 'Bật đèn' | 'Tắt đèn', date: s
 
 test.afterEach(async () => { await clock({ reset: true }); });
 
+async function checkLayout(page: Page) {
+  await noHorizontalScroll(page);
+  await bigEnoughTargets(page);
+  const main = page.locator('#main');
+  await expect(main.locator('[style]')).toHaveCount(0);
+  const overflowing = await main.locator('[data-slot="card"], form').evaluateAll(elements =>
+    elements.filter(element => element.scrollWidth > element.clientWidth).map(element => element.getAttribute('aria-labelledby')),
+  );
+  expect(overflowing, 'cards and forms should contain their content').toEqual([]);
+}
+
 test.describe('Hẹn giờ', () => {
   test('đặt hẹn đếm ngược, thấy thời gian còn lại, rồi hủy', async ({ page, openGuest, signIn }) => {
     await openSchedules(page, openGuest, signIn);
@@ -43,6 +54,7 @@ test.describe('Hẹn giờ', () => {
     await expect(page.getByTestId('timer-state')).toHaveAttribute('data-state', 'confirmed');
     const item = page.getByRole('listitem').filter({ hasText: 'Hẹn giờ: tắt bếp' });
     await expect(item).toContainText(/Còn 4 phút|Còn 5 phút/);
+    await checkLayout(page);
     await item.getByRole('button', { name: /Hủy/ }).click();
     await expect(item).toHaveCount(0);
     await expect(page.getByTestId('timers-empty')).toBeVisible();
@@ -77,8 +89,7 @@ test.describe('Lịch đèn', () => {
     await expect(result).toHaveAttribute('data-state', 'ok');
     await expect(result).toContainText('Đã chạy');
     await expect(page.getByTestId('schedule-runs')).toContainText('ESP32 đã xác nhận');
-    await noHorizontalScroll(page);
-    await bigEnoughTargets(page);
+    await checkLayout(page);
     await expectNoSeriousA11y('lich');
     await page.evaluate(() => window.scrollTo(0, 0));
     await shot('lich');
@@ -86,6 +97,40 @@ test.describe('Lịch đèn', () => {
     await shot('lich-ket-qua');
     // The spent one-time schedule is removed so later runs start empty.
     for (const button of await page.locator('[data-testid^="schedule-delete-"]').all()) await button.click();
+    await expect(page.getByTestId('schedules-empty')).toBeVisible();
+  });
+
+  test('tạo lịch tạm dừng rồi sửa hành động, giờ, ngày lặp và bật lại', async ({ page, openGuest, signIn }) => {
+    await clock({ at: '2027-01-04T06:58:00+07:00' });
+    await openSchedules(page, openGuest, signIn);
+    await onceAt(page, 'Bật đèn', '2027-01-04', '07:30');
+    const enabled = page.getByRole('switch', { name: 'Bật lịch' });
+    await enabled.click();
+    await page.getByTestId('schedule-save').click();
+    const saved = page.getByRole('region', { name: 'Lịch đèn đã lưu' });
+    const item = saved.getByRole('listitem');
+    await expect(item).toContainText('Đã tạm dừng');
+    await expect(item).toContainText('Lần chạy kế: không có');
+
+    await item.getByRole('button', { name: /Sửa lịch/ }).click();
+    await expect(page.getByRole('heading', { name: 'Sửa lịch đèn' })).toBeFocused();
+    await expect(page.getByLabel('Giờ (giờ Việt Nam)')).toHaveValue('07:30');
+    await expect(enabled).toHaveAttribute('aria-checked', 'false');
+    await page.getByLabel('Hành động').selectOption('led_off');
+    await page.getByLabel('Giờ (giờ Việt Nam)').fill('08:15');
+    await page.getByRole('button', { name: 'Lặp theo thứ' }).click();
+    await page.getByRole('button', { name: 'Chủ nhật' }).click();
+    await enabled.click();
+    await checkLayout(page);
+    await page.getByTestId('schedule-save').click();
+    await expect(page.getByTestId('schedule-save-state')).toHaveAttribute('data-state', 'confirmed');
+    await expect(item).toHaveCount(1);
+    await expect(item).toContainText('Tắt đèn lúc 08:15');
+    await expect(item).toContainText('Chủ nhật');
+    await expect(item).toContainText(/Lần chạy kế: .*08:15/);
+    await page.getByRole('button', { name: 'Đóng chỉnh sửa' }).click();
+    await expect(item.getByRole('button', { name: /Sửa lịch/ })).toBeFocused();
+    await item.getByRole('button', { name: /Xóa lịch/ }).click();
     await expect(page.getByTestId('schedules-empty')).toBeVisible();
   });
 

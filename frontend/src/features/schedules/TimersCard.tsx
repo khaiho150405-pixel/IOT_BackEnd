@@ -1,8 +1,12 @@
 import { useState } from 'react';
+import { Plus, Timer as TimerIcon, X } from 'lucide-react';
 import { useHttp } from '../../api/services';
 import { useCommand } from '../../api/useCommand';
-import { Button } from '../../ui';
-import { CommandStatus } from '../control/CommandStatus';
+import { Button } from '../../components/ui/button';
+import { Card, CardContent, CardHeader } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import { CommandFeedback } from './CommandFeedback';
 import type { Timer } from './data';
 import { formatWhen, remaining } from './time';
 
@@ -43,44 +47,56 @@ export function TimersCard({ deviceId, timers, now, lock, onChanged }: Props) {
   };
 
   return (
-    <section className="card stack" aria-labelledby="timers-title">
-      <h2 id="timers-title">Hẹn đếm ngược</h2>
-      <form className="stack" onSubmit={event => { event.preventDefault(); void submit(); }}>
-        <div className="sched-fields">
-          <div className="field">
-            <label htmlFor="timer-minutes">Số phút</label>
-            <input id="timer-minutes" className="input" type="number" inputMode="numeric" min={1} max={1440} step={1}
-              value={minutes} onChange={event => setMinutes(event.target.value)} aria-invalid={!valid} />
+    <Card role="region" aria-labelledby="timers-title">
+      <CardHeader>
+        <h3 id="timers-title" className="flex items-center gap-2">
+          <TimerIcon aria-hidden="true" className="size-[18px] text-accent-foreground" strokeWidth={1.75} />
+          Hẹn đếm ngược
+        </h3>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <form className="grid gap-3" onSubmit={event => { event.preventDefault(); void submit(); }}>
+          <div className="grid grid-cols-[5rem_minmax(0,1fr)] gap-3 sm:grid-cols-[7rem_minmax(0,1fr)]">
+            <div className="grid min-w-0 gap-1.5">
+              <Label htmlFor="timer-minutes" className="self-end">Số phút</Label>
+              <Input id="timer-minutes" type="number" inputMode="numeric" min={1} max={1440} step={1}
+                value={minutes} onChange={event => setMinutes(event.target.value)} aria-invalid={!valid} />
+            </div>
+            <div className="grid min-w-0 gap-1.5">
+              <Label htmlFor="timer-label">Ghi chú (không bắt buộc)</Label>
+              <Input id="timer-label" maxLength={60} value={label} autoComplete="off"
+                placeholder="Ví dụ: tắt bếp" onChange={event => setLabel(event.target.value)} />
+            </div>
           </div>
-          <div className="field">
-            <label htmlFor="timer-label">Ghi chú (không bắt buộc)</label>
-            <input id="timer-label" className="input" maxLength={60} value={label} autoComplete="off"
-              placeholder="ví dụ: tắt bếp" onChange={event => setLabel(event.target.value)} />
-          </div>
-        </div>
-        {!valid && <p className="error-text">Nhập số phút từ 1 đến 1440.</p>}
-        <Button type="submit" variant="primary" block data-testid="timer-save" disabled={!valid || !!lock || create.state === 'sending'}>
-          {create.state === 'sending' ? 'Đang đặt…' : `Đặt hẹn ${valid ? value : '…'} phút`}
-        </Button>
-        <CommandStatus state={create.state} error={create.error} testId="timer-state" what="lệnh đặt hẹn" />
-      </form>
-      {timers.length === 0 ? <p className="muted" data-testid="timers-empty">Chưa có hẹn nào.</p> : (
-        <ul className="list" aria-label="Các hẹn đang chạy">
-          {timers.map(timer => (
-            <li key={timer.id} className="sched-item" data-testid={`timer-${timer.id}`}>
-              <div className="sched-item-main">
-                <strong>{KIND[timer.kind]}{timer.label ? `: ${timer.label}` : ''}</strong>
-                <span className="muted">Còn {remaining(new Date(timer.dueAt).getTime(), now)} · hết lúc {formatWhen(timer.dueAt)}</span>
-              </div>
-              <Button variant="danger" data-testid={`timer-cancel-${timer.id}`} disabled={!!lock || (cancel.state === 'sending' && cancelling === timer.id)}
-                aria-label={`Hủy ${KIND[timer.kind].toLowerCase()}${timer.label ? ` ${timer.label}` : ''}`} onClick={() => { void remove(timer.id); }}>
-                Hủy
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {cancel.state && cancel.state !== 'confirmed' && <CommandStatus state={cancel.state} error={cancel.error} testId="timer-cancel-state" what="lệnh hủy hẹn" />}
-    </section>
+          {!valid && <p className="text-sm text-destructive">Nhập số phút từ 1 đến 1440.</p>}
+          <Button type="submit" className="w-full" data-testid="timer-save" disabled={!valid || !!lock || create.state === 'sending'}>
+            <Plus aria-hidden="true" />
+            {create.state === 'sending' ? 'Đang đặt…' : `Đặt hẹn ${valid ? value : '…'} phút`}
+          </Button>
+          <CommandFeedback state={create.state} error={create.error} testId="timer-state" what="lệnh đặt hẹn" />
+        </form>
+        {timers.length === 0 ? <p className="text-sm text-muted-foreground" data-testid="timers-empty">Chưa có hẹn nào.</p> : (
+          <ul role="list" className="grid gap-3" aria-label="Các hẹn đang chạy">
+            {timers.map(timer => (
+              <li key={timer.id} data-testid={`timer-${timer.id}`}>
+                <Card className="flex-row flex-wrap items-center justify-between gap-2 bg-background p-3 shadow-none">
+                  <div className="grid min-w-0 flex-1 basis-40 gap-1">
+                    <h4>{KIND[timer.kind]}{timer.label ? `: ${timer.label}` : ''}</h4>
+                    <p className="font-semibold tabular-nums text-accent-foreground">Còn {remaining(new Date(timer.dueAt).getTime(), now)}</p>
+                    <p className="text-sm tabular-nums text-muted-foreground">Hết lúc {formatWhen(timer.dueAt)}</p>
+                  </div>
+                  <Button type="button" variant="destructive" size="sm" data-testid={`timer-cancel-${timer.id}`}
+                    disabled={!!lock || (cancel.state === 'sending' && cancelling === timer.id)}
+                    aria-label={`Hủy ${KIND[timer.kind].toLowerCase()}${timer.label ? ` ${timer.label}` : ''}`} onClick={() => { void remove(timer.id); }}>
+                    <X aria-hidden="true" />Hủy
+                  </Button>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        )}
+        {cancel.state !== 'confirmed' && <CommandFeedback state={cancel.state} error={cancel.error} testId="timer-cancel-state" what="lệnh hủy hẹn" />}
+      </CardContent>
+    </Card>
   );
 }
